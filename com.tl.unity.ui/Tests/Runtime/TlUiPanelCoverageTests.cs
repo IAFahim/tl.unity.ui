@@ -458,5 +458,98 @@ namespace TlUiPackage.Tests
             Assert.AreEqual(DisplayStyle.Flex, mutedBanner.resolvedStyle.display);
             Object.Destroy(settings);
         }
+
+        TestHudView HudOn(TlUiPanel panel, Entity target, int containerId)
+        {
+            var view = panel.gameObject.AddComponent<TestHudView>();
+            view.Panel = containerId < 0 ? null : panel;
+            view.ContainerId = System.Math.Max(0, containerId);
+            view.Bind(_world);
+            view.Target = target;
+            return view;
+        }
+
+        static IntegerField HealthField(string name, BindingMode mode)
+        {
+            var field = new IntegerField { name = name };
+            field.SetBinding("value", new DataBinding { dataSourcePath = new PropertyPath(nameof(TestHudData.Health)), bindingMode = mode });
+            return field;
+        }
+
+        [UnityTest]
+        public IEnumerator EachEntityDataShowsItsOwnEntityInsideItsContainerOfOnePanel()
+        {
+            TestHudView self = null;
+            TestHudView hand = null;
+            var player = Entity.Null;
+            var sword = Entity.Null;
+            var selfBox = new VisualElement { name = "self" };
+            var handBox = new VisualElement { name = "hand" };
+            var selfHealth = HealthField("selfHealth", BindingMode.ToTarget);
+            var handHealth = HealthField("handHealth", BindingMode.ToTarget);
+            yield return BuildScreen(panel =>
+            {
+                panel.Targets.Add(new UiTarget { Id = 1, Selector = "#self" });
+                panel.Targets.Add(new UiTarget { Id = 2, Selector = "#hand" });
+                var manager = _world.EntityManager;
+                player = manager.CreateEntity(typeof(TestHudData));
+                manager.SetComponentData(player, new TestHudData { Health = 80, MaxHealth = 100, Health_Percent = 0.8f });
+                sword = manager.CreateEntity(typeof(TestHudData));
+                manager.SetComponentData(sword, new TestHudData { Health = 12, MaxHealth = 40, Health_Percent = 0.3f });
+                self = HudOn(panel, player, 1);
+                hand = HudOn(panel, sword, 2);
+            }, root =>
+            {
+                selfBox.Add(selfHealth);
+                handBox.Add(handHealth);
+                root.Add(selfBox);
+                root.Add(handBox);
+            });
+            yield return null;
+            yield return null;
+            Assert.AreSame(selfBox, self.Container, "the player's values go in the element with Id 1");
+            Assert.AreSame(handBox, hand.Container, "the hand's values go in the element with Id 2");
+            Assert.AreEqual(80, selfHealth.value, "one panel shows the player's health");
+            Assert.AreEqual(12, handHealth.value, "and the hand's health beside it");
+
+            _world.EntityManager.SetComponentData(sword, new TestHudData { Health = 5, MaxHealth = 40 });
+            yield return null;
+            yield return null;
+            Assert.AreEqual(5, handHealth.value, "a game write reaches the hand's field");
+            Assert.AreEqual(80, selfHealth.value);
+
+            hand.Target = player;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(80, handHealth.value, "pointing the hand view at another entity shows that entity");
+
+            _world.EntityManager.DestroyEntity(player);
+            yield return null;
+            yield return null;
+            Assert.IsFalse(self.HasValue, "a destroyed target has no value");
+            Assert.AreEqual(0, selfHealth.value, "and its fields show defaults");
+        }
+
+        [UnityTest]
+        public IEnumerator ATwoWayBindingOnEntityDataWarnsAndNeverWritesTheGame()
+        {
+            var player = Entity.Null;
+            var field = HealthField("health", BindingMode.TwoWay);
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("Tl UI: health\\.value binds TwoWay or ToSource to TestHudView on Screen, which only shows game values"));
+            yield return BuildScreen(panel =>
+            {
+                player = _world.EntityManager.CreateEntity(typeof(TestHudData));
+                _world.EntityManager.SetComponentData(player, new TestHudData { Health = 80, MaxHealth = 100 });
+                panel.DataSource = HudOn(panel, player, -1);
+            }, root => root.Add(field));
+            yield return null;
+            yield return null;
+            Assert.AreEqual(80, field.value);
+            field.value = 3;
+            yield return null;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(80, _world.EntityManager.GetComponentData<TestHudData>(player).Health, "the UI cannot write the game through entity data");
+        }
     }
 }

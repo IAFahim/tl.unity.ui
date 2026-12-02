@@ -15,4 +15,17 @@ namespace TlUiPackage.Tests
     public sealed class TestSettingsView : TlUiData<TestSettingsData>
     {
     }
+
+    [GeneratePropertyBag]
+    public struct TestHudData : IComponentData
+    {
+        public int Health;
+        public int MaxHealth;
+        public float Health_Percent;
+        public bool LowHealth;
+    }
+
+    public sealed class TestHudView : TlUiEntityData<TestHudData>
+    {
+    }
 }
