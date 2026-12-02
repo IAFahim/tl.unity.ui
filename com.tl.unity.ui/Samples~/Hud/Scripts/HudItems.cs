@@ -82,7 +82,7 @@ namespace HudSample
             }
         }
 
-        static void Swap(ref SystemState state, ref HudPlayer player, Entity playerEntity)
+        void Swap(ref SystemState state, ref HudPlayer player, Entity playerEntity)
         {
             var next = Entity.Null;
             var nextSlot = int.MaxValue;
