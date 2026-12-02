@@ -216,6 +216,25 @@ public sealed class BagRows : TlUiBufferRows<InventorySlot>
 }
 ```
 
+By default the rows come from the first entity that has the buffer. Set **Target** (an Entity) from game code to show one entity's buffer instead, such as the local player's backpack. A Target that is gone, or has no buffer, shows no rows.
+
+**Tl UI Entity Data** shows one entity's `IComponentData`. The game sets **Target**. Without **Panel** it is a panel's Data Source; with **Panel** and **Container Id** it binds one element of that panel, so one screen shows the player, the item in the hand and the backpack. Its values are read only: a TwoWay or ToSource binding on them logs a warning that names the binding.
+
+To let UI Builder list the fields while you design, set `data-source-type` on the element whose data source the script sets, with the type's full name and assembly:
+
+```xml
+<ui:VisualElement name="hand" data-source-type="HudSample.ItemHud, Tl.Unity.UI.Samples.Hud">
+    <tl:TlTarget id="3" />
+    <ui:Label>
+        <Bindings>
+            <ui:DataBinding property="text" data-source-path="Health" source-to-ui-converters="tl-integer" />
+        </Bindings>
+    </ui:Label>
+</ui:VisualElement>
+```
+
+UI Builder uses it only as a hint; at run time the script's data source wins. Do the same on a row template's root with the buffer element type. The Hud sample shows a hand and a backpack this way.
+
 **Tl UI Entity Views** gives every entity with an unmanaged component a view from a UXML template inside a container target, placed over the entity on screen each frame and bound to that entity's component: nameplates, health bars, markers. Views of destroyed entities are hidden and reused.
 
 ```csharp

@@ -35,6 +35,16 @@
     min-width: 320px;
 }
 
+.item-bar {
+    min-width: 200px;
+    margin-left: 12px;
+}
+
+.backpack {
+    margin-left: 110px;
+    margin-bottom: 10px;
+}
+
 .banner {
     margin-bottom: 10px;
     padding: 8px 14px;

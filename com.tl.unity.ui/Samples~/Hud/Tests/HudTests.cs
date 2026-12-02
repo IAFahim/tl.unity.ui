@@ -13,6 +13,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
+using Unity.Properties;
 
 namespace HudSample.Tests
 {
@@ -35,6 +36,68 @@ namespace HudSample.Tests
             using var click = ClickEvent.GetPooled();
             click.target = button;
             button.SendEvent(click);
+        }
+
+        [UnityTest]
+        public IEnumerator TheHandAndEachBackpackRowShowTheirOwnEntityAndSwapMovesThem()
+        {
+            var scenePath = EditorBuildSettings.scenes.Select(scene => scene.path).FirstOrDefault(path => path.EndsWith("/Hud.unity") && System.IO.File.Exists(path));
+            Assert.IsNotNull(scenePath, "Run Tl UI > Samples > Build Hud first.");
+            yield return EditorSceneManager.LoadSceneAsyncInPlayMode(scenePath, new LoadSceneParameters(LoadSceneMode.Single));
+
+            var uiPanel = UnityEngine.Object.FindAnyObjectByType<TlUiPanel>();
+            var handView = UnityEngine.Object.FindAnyObjectByType<HandView>();
+            var entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
+            using var players = entityManager.CreateEntityQuery(ComponentType.ReadOnly<HudPlayer>());
+            using var rulesQuery = entityManager.CreateEntityQuery(ComponentType.ReadWrite<HudRules>());
+            var loadDeadline = Time.realtimeSinceStartup + 120f;
+            while ((players.IsEmpty || rulesQuery.IsEmpty || uiPanel.Root == null || !handView.HasValue || uiPanel.RowElementsOf(0) == null || uiPanel.RowElementsOf(0).Count < 2) && Time.realtimeSinceStartup < loadDeadline)
+                yield return null;
+            Assert.IsFalse(players.IsEmpty, "the Hud Items object bakes the player, its hand and its backpack");
+            var rulesEntity = rulesQuery.GetSingletonEntity();
+            var rules = entityManager.GetComponentData<HudRules>(rulesEntity);
+            rules.Paused = true;
+            entityManager.SetComponentData(rulesEntity, rules);
+            yield return Frames(5);
+
+            var player = players.GetSingletonEntity();
+            var root = uiPanel.Root;
+            string Shown(Entity item) => Mathf.RoundToInt(entityManager.GetComponentData<ItemHud>(item).Health).ToString(CultureInfo.InvariantCulture);
+            var firstHand = entityManager.GetComponentData<HudPlayer>(player).Hand;
+            Assert.AreEqual(Shown(firstHand), root.Q<Label>("handHealth").text, "the hand section shows the hand entity, through Hand View's Target");
+            Assert.AreEqual(entityManager.GetComponentData<ItemHud>(firstHand).HealthFraction, root.Q<ProgressBar>("handBar").value, 0.0001f);
+            Assert.AreEqual(typeof(ItemHud), root.Q("hand").dataSourceType, "the hand section names its type, so UI Builder lists Health");
+
+            var backpack = entityManager.GetBuffer<BackpackRow>(player, true).AsNativeArray().ToArray();
+            var rows = uiPanel.RowElementsOf(0);
+            Assert.AreEqual(2, backpack.Length);
+            Assert.AreEqual(backpack.Length, rows.Count, "one row element per backpack item");
+            for (var row = 0; row < backpack.Length; row++)
+                Assert.AreEqual(Mathf.RoundToInt(backpack[row].Item.Health).ToString(CultureInfo.InvariantCulture), rows[row].Q<Label>("itemHealth").text, "row " + row + " binds Item.Health");
+            var shownRow = backpack[0];
+            Assert.AreEqual(backpack[0].Item.Health, PropertyContainer.GetValue<BackpackRow, float>(ref shownRow, new PropertyPath("Item.Health")));
+
+            var firstInBackpack = backpack[0].Item.Health;
+            var handBefore = entityManager.GetComponentData<ItemHud>(firstHand).Health;
+            Click(root.Q<Button>("swap"));
+            yield return Frames(5);
+            var newHand = entityManager.GetComponentData<HudPlayer>(player).Hand;
+            Assert.AreNotEqual(firstHand, newHand, "Swap sends code 2 and the Burst system moves the first backpack item into the hand");
+            Assert.AreEqual(Mathf.RoundToInt(firstInBackpack).ToString(CultureInfo.InvariantCulture), root.Q<Label>("handHealth").text, "the hand section follows the new Target");
+            var after = entityManager.GetBuffer<BackpackRow>(player, true).AsNativeArray().ToArray();
+            Assert.AreEqual(2, after.Length);
+            Assert.IsTrue(after.Any(row => row.Item.Health == handBefore), "the old hand item is now a backpack row");
+            Assert.IsTrue(Enumerable.Range(0, after.Length).Any(row => uiPanel.RowElementsOf(0)[row].Q<Label>("itemHealth").text == Mathf.RoundToInt(handBefore).ToString(CultureInfo.InvariantCulture)), "its row shows its health");
+
+            rules.Paused = false;
+            entityManager.SetComponentData(rulesEntity, rules);
+            var worn = entityManager.GetComponentData<ItemHud>(newHand).Health;
+            yield return Frames(30);
+            Assert.Less(entityManager.GetComponentData<ItemHud>(newHand).Health, worn, "the item in the hand wears while the game runs");
+            var wearDeadline = Time.realtimeSinceStartup + 2f;
+            while (root.Q<Label>("handHealth").text != Shown(newHand) && Time.realtimeSinceStartup < wearDeadline)
+                yield return null;
+            Assert.AreEqual(Shown(newHand), root.Q<Label>("handHealth").text);
         }
 
         [UnityTest]

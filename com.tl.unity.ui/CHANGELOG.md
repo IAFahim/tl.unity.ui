@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `TlUiEntityData<T>`: one entity's component as a read-only data source, for a panel or for one element of it (#1).
+- `TlUiBufferRows<T>.Target`: show one entity's buffer, such as the local player's backpack.
+- Hud sample: a hand (Hand View with Target) and a backpack (Backpack Rows with Target) with a Swap button, and `data-source-type` on the hand section and the row template.
+
 ## 0.3.0-preview.6
 
 ### Changed
