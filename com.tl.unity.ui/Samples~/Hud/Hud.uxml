@@ -50,12 +50,33 @@
                 </Bindings>
             </ui:Label>
         </ui:VisualElement>
+        <ui:VisualElement name="hand" class="row" picking-mode="Ignore" data-source-type="HudSample.ItemHud, Tl.Unity.UI.Samples.Hud">
+            <tl:TlTarget id="3" />
+            <ui:Label text="Hand" class="caption" />
+            <ui:Label name="handHealth" class="value">
+                <Bindings>
+                    <ui:DataBinding property="text" data-source-path="Health" binding-mode="ToTarget" source-to-ui-converters="tl-integer" />
+                </Bindings>
+            </ui:Label>
+            <ui:ProgressBar name="handBar" low-value="0" high-value="1" class="item-bar">
+                <Bindings>
+                    <ui:DataBinding property="value" data-source-path="HealthFraction" binding-mode="ToTarget" />
+                </Bindings>
+            </ui:ProgressBar>
+        </ui:VisualElement>
+        <ui:Label text="Backpack" class="caption" />
+        <ui:VisualElement name="backpack" class="backpack" picking-mode="Ignore">
+            <tl:TlTarget id="4" />
+        </ui:VisualElement>
         <ui:VisualElement class="row" picking-mode="Ignore">
             <ui:Button name="heal" text="Heal" class="button">
                 <tl:TlSend code="1" />
             </ui:Button>
             <ui:Button name="flash" text="Flash" class="button">
                 <tl:TlPlay timeline="1" />
+            </ui:Button>
+            <ui:Button name="swap" text="Swap" class="button">
+                <tl:TlSend code="2" />
             </ui:Button>
         </ui:VisualElement>
     </ui:VisualElement>

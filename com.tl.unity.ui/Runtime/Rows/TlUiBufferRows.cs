@@ -17,6 +17,8 @@ namespace TlUi
         EntityQuery _ownerQuery;
         long _countVersion;
 
+        public Entity Target { get; set; }
+
         public IList Items => _rows;
 
         public PropertyPath PathToRow => _pathToRow;
@@ -49,20 +51,30 @@ namespace TlUi
 
         protected virtual void Update()
         {
-            if (!BoundWorldIsUsable() || _ownerQuery.IsEmptyIgnoreFilter)
+            if (!BoundWorldIsUsable())
                 return;
+            var manager = _boundWorld.EntityManager;
             _ownerQuery.CompleteDependency();
-            using var owners = _ownerQuery.ToEntityArray(Allocator.Temp);
-            var buffer = _boundWorld.EntityManager.GetBuffer<T>(owners[0], true);
-            if (buffer.Length != _rows.Count)
+            var owner = Target;
+            if (owner == Entity.Null)
             {
-                while (_rows.Count < buffer.Length)
+                if (_ownerQuery.IsEmptyIgnoreFilter)
+                    return;
+                using var owners = _ownerQuery.ToEntityArray(Allocator.Temp);
+                owner = owners[0];
+            }
+            var has = manager.Exists(owner) && manager.HasBuffer<T>(owner);
+            var buffer = has ? manager.GetBuffer<T>(owner, true) : default;
+            var length = has ? buffer.Length : 0;
+            if (length != _rows.Count)
+            {
+                while (_rows.Count < length)
                     _rows.Add(new TlUiValue<T>());
-                if (_rows.Count > buffer.Length)
-                    _rows.RemoveRange(buffer.Length, _rows.Count - buffer.Length);
+                if (_rows.Count > length)
+                    _rows.RemoveRange(length, _rows.Count - length);
                 _countVersion++;
             }
-            for (var row = 0; row < buffer.Length; row++)
+            for (var row = 0; row < length; row++)
             {
                 var latest = buffer[row];
                 var shown = _rows[row];

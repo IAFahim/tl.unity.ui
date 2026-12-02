@@ -23,6 +23,7 @@ public static class HudBuilder
     const string ThemeFile = "Hud Theme.tss";
     const string PanelSettingsFile = "Hud Panel Settings.asset";
     const string ScreenFile = "Hud.uxml";
+    const string BackpackRowFile = "BackpackRow.uxml";
     const string ObjectsSceneFile = "Hud Objects.unity";
     const string SceneFile = "Hud.unity";
 
@@ -120,16 +121,19 @@ public static class HudBuilder
         alsoPlays.Timelines.Add(AssetDatabase.LoadAssetAtPath<TimelineAsset>(folder + "/" + PulseTimelineFile));
         sequence.AddComponent<TlUiTimelines>();
         sequence.AddComponent<HudDemoAuthoring>();
+        new GameObject("Player").AddComponent<HudItemsAuthoring>();
         EditorSceneManager.SaveScene(objects, folder + "/" + ObjectsSceneFile);
     }
 
-    static void ConfigurePanel(TlUiPanel uiPanel, HudView hudView)
+    static void ConfigurePanel(TlUiPanel uiPanel, HudView hudView, BackpackRows backpackRows, string folder)
     {
         uiPanel.Targets.Clear();
         uiPanel.Commands.Clear();
         uiPanel.ClassSlots.Clear();
         uiPanel.ClassSlots.Add("pulse");
         uiPanel.DataSource = hudView;
+        uiPanel.Lists.Clear();
+        uiPanel.Lists.Add(new UiListBinding { TargetId = 4, Rows = backpackRows, RowTemplate = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(folder + "/" + BackpackRowFile) });
     }
 
     static void CreateScene(string folder)
@@ -140,9 +144,16 @@ public static class HudBuilder
         panelRenderer.panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(folder + "/" + PanelSettingsFile);
         panelRenderer.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(folder + "/" + ScreenFile);
         var hudView = ui.AddComponent<HudView>();
+        var backpackRows = ui.AddComponent<BackpackRows>();
         var uiPanel = ui.AddComponent<TlUiPanel>();
         uiPanel.Panel = panelRenderer;
-        ConfigurePanel(uiPanel, hudView);
+        ConfigurePanel(uiPanel, hudView, backpackRows, folder);
+        var handView = ui.AddComponent<HandView>();
+        handView.Panel = uiPanel;
+        handView.ContainerId = 3;
+        var focus = ui.AddComponent<HudFocus>();
+        focus.Hand = handView;
+        focus.Backpack = backpackRows;
         var subScene = new GameObject("Hud Objects").AddComponent<SubScene>();
         subScene.SceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(folder + "/" + ObjectsSceneFile);
         subScene.AutoLoadScene = true;
@@ -173,6 +184,8 @@ public static class HudBuilder
             : uiPanel.Panel == null || uiPanel.Panel.panelSettings == null || uiPanel.Panel.visualTreeAsset == null ? "the Panel Renderer is not wired"
             : !(uiPanel.DataSource is HudView) ? "the Tl UI Panel's data source is not the Hud View"
             : !UxmlAuthorsTheButtons(uiPanel.Panel.visualTreeAsset) ? "Hud.uxml does not author Send on Heal and Play on Flash"
+            : uiPanel.Lists.Count != 1 || !(uiPanel.Lists[0].Rows is BackpackRows) || uiPanel.Lists[0].RowTemplate == null ? "the backpack list is not wired to Backpack Rows and its row template"
+            : UnityEngine.Object.FindAnyObjectByType<HudFocus>() is not HudFocus focus || focus.Hand == null || focus.Backpack == null || focus.Hand.Panel != uiPanel ? "the Hud Focus does not reach the hand view and the backpack rows"
             : subScene == null || subScene.SceneAsset == null ? "the SubScene has no scene"
             : null;
         if (problem != null)

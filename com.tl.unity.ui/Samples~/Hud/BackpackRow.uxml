@@ -1,0 +1,15 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="Hud.uss" />
+    <ui:VisualElement name="item" class="row" picking-mode="Ignore" data-source-type="HudSample.BackpackRow, Tl.Unity.UI.Samples.Hud">
+        <ui:Label name="itemHealth" class="value">
+            <Bindings>
+                <ui:DataBinding property="text" data-source-path="Item.Health" binding-mode="ToTarget" source-to-ui-converters="tl-integer" />
+            </Bindings>
+        </ui:Label>
+        <ui:ProgressBar name="itemBar" low-value="0" high-value="1" class="item-bar">
+            <Bindings>
+                <ui:DataBinding property="value" data-source-path="Item.HealthFraction" binding-mode="ToTarget" />
+            </Bindings>
+        </ui:ProgressBar>
+    </ui:VisualElement>
+</ui:UXML>
