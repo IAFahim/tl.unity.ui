@@ -97,6 +97,7 @@ namespace TlUi
         readonly List<Action> _unregisterCommands = new List<Action>();
         readonly List<(InputAction Action, Action<InputAction.CallbackContext> OnPerformed)> _hotkeys = new List<(InputAction, Action<InputAction.CallbackContext>)>();
         readonly List<int> _drainedCodes = new List<int>(16);
+        readonly List<BindingInfo> _bindingScratch = new List<BindingInfo>();
         readonly List<ListState> _lists = new List<ListState>();
         readonly Dictionary<string, string[]> _revealPrefixes = new Dictionary<string, string[]>();
         readonly ElementClasses _classes = new ElementClasses();
@@ -938,6 +939,8 @@ namespace TlUi
             {
                 root.dataSource = dataBridge.Source;
                 root.dataSourcePath = dataBridge.PathToData;
+                if (dataBridge is ITlUiReadOnlySource readOnly)
+                    TlUiWriteBack.Warn(root, _bindingScratch, readOnly.SourceName, this);
             }
             else if (DataSource != null)
             {
