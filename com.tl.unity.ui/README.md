@@ -53,6 +53,8 @@ To build it by hand:
 | Signal | once, at its start: the **Signals** table's reaction for its code: play, stop or restart a UI timeline, send a code to game systems, and a UnityEvent (sound, particles, any method) |
 | Focus | once, at its start: keyboard and gamepad focus moves to the target |
 
+Show, Hide, Enable, Disable, Add Class, Remove Class and Attach act only while their timeline plays. A timeline whose end is **Hold** stops on its last tick and stops applying them, so the targets go back to what the UXML says. To keep a screen up until another timeline takes its channel, set its end to **Loop**.
+
 The Inspector shows every clip's Target, Class, Text and Template as names, and explains what Animate's numbers mean for the chosen Property. Clips name themselves by what they do (**Hide title**, **Fade hello**, **Move hand Y**), and rename when the Property changes unless you typed a name.
 
 Designer helpers, so setup is clicks:
@@ -309,6 +311,6 @@ Not checked yet on `0.3.0-preview.6`:
 - **Hud**: ECS data binding, converters, the command inbox and a button that plays a timeline, all authored in UXML with Target, Send and Play components.
 - **Inventory**: a bag from an ECS buffer (click to use, drag to swap, drag onto Equipment to equip and back to unequip), a shop ListView from ScriptableObjects (click to buy) with tooltips bound per row, and nameplates that follow three moving enemies.
 - **Cards**: a hand and a table from ECS buffers. Drag a card onto the table to play it, back to take it back, onto another card to reorder; energy and score in a Burst system; a Card Set asset is the deck; hover lift and ghost tilt in USS; a refused play raises a signal whose timeline shakes the energy box; End Turn plays a banner timeline.
-- **Menu**: screen flow with no screen C#. Two screens are Tl timelines on one channel (End Hold), so buttons swap them. Settings bind TwoWay to an ECS singleton; Cancel goes back; a hotkey pauses.
+- **Menu**: screen flow with no screen C#. Two screens are looping Tl timelines on one channel, so buttons swap them. Settings bind TwoWay to an ECS singleton; Cancel goes back; a hotkey pauses.
 
 Import a sample, run **Tl UI > Samples > Build Basics** (or **Build Hud**, **Build Inventory**, **Build Cards**, **Build Menu**), open the built scene and press Play.

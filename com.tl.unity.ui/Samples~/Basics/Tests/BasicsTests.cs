@@ -25,12 +25,23 @@ namespace BasicsSample.Tests
         {
             public int FirstTick = -1;
             public int LastTick = -1;
+            public int TickBeforeFirst = -1;
+            public int TickAfterLast = -1;
 
-            public void SeenAt(int tick)
+            public void At(int tick, int previousTick, bool on)
             {
-                if (FirstTick < 0)
-                    FirstTick = tick;
-                LastTick = tick;
+                if (on)
+                {
+                    if (FirstTick < 0)
+                    {
+                        FirstTick = tick;
+                        TickBeforeFirst = previousTick;
+                    }
+                    LastTick = tick;
+                    TickAfterLast = -1;
+                }
+                else if (LastTick >= 0 && TickAfterLast < 0)
+                    TickAfterLast = tick;
             }
         }
 
@@ -43,11 +54,21 @@ namespace BasicsSample.Tests
             throw new AssertionException("the Basics timeline has no " + typeof(TData).Name + " clip like that");
         }
 
+        static void AssertStart(string what, TickWindow seen, int startTick)
+        {
+            Assert.That(seen.FirstTick, Is.GreaterThanOrEqualTo(startTick - 1), what + ": not before its clip");
+            Assert.That(seen.TickBeforeFirst, Is.LessThanOrEqualTo(startTick), what + ": on the first frame that reached its clip");
+        }
+
         static void AssertWindow(string what, TickWindow seen, (int StartTick, int EndTick) clip)
         {
-            Debug.Log("Basics: " + what + " clip ticks " + clip.StartTick + " to " + clip.EndTick + ", seen " + seen.FirstTick + " to " + seen.LastTick);
-            Assert.That(seen.FirstTick, Is.InRange(clip.StartTick - 1, clip.StartTick + 1), what + " starts with its clip");
-            Assert.That(seen.LastTick, Is.InRange(clip.EndTick - 2, clip.EndTick), what + " ends with its clip");
+            Debug.Log("Basics: " + what + " clip ticks " + clip.StartTick + " to " + clip.EndTick + ", seen " + seen.FirstTick + " to " + seen.LastTick + ", frames before and after at " + seen.TickBeforeFirst + " and " + seen.TickAfterLast);
+            AssertStart(what + " starts with its clip", seen, clip.StartTick);
+            Assert.That(seen.LastTick, Is.LessThanOrEqualTo(clip.EndTick), what + " ends with its clip: not after it");
+            if (seen.TickAfterLast >= 0)
+                Assert.That(seen.TickAfterLast, Is.GreaterThanOrEqualTo(clip.EndTick - 1), what + " ends with its clip: on the first frame past it");
+            else
+                Assert.That(seen.LastTick, Is.GreaterThanOrEqualTo(clip.EndTick - 2), what + " ends with its clip: seen until its end");
         }
 
         static bool ABadgeIsShowingIn(VisualElement holder) => holder.Children().OfType<TemplateContainer>().Any(template => template.resolvedStyle.display != DisplayStyle.None);
@@ -150,6 +171,7 @@ namespace BasicsSample.Tests
             var revealErrors = 0;
             var playDeadline = Time.realtimeSinceStartup + 30f;
             var started = false;
+            var previousTick = -1;
             while (Time.realtimeSinceStartup < playDeadline)
             {
                 yield return null;
@@ -159,22 +181,14 @@ namespace BasicsSample.Tests
                     break;
                 if (tick < 0)
                     continue;
-                if (title.resolvedStyle.display != DisplayStyle.None)
-                    titleShown.SeenAt(tick);
-                if (hint.resolvedStyle.display == DisplayStyle.None)
-                    hintHidden.SeenAt(tick);
-                if (!go.enabledInHierarchy)
-                    goLocked.SeenAt(tick);
-                if (badgeHolder.ClassListContains("is-glowing"))
-                    badgeGlowing.SeenAt(tick);
-                if (ABadgeIsShowingIn(badgeHolder))
-                    badgeAttached.SeenAt(tick);
-                if (caption.text != authoredCaption)
-                    captionSwapped.SeenAt(tick);
-                if (signalLight.activeSelf)
-                    signalLit.SeenAt(tick);
-                if (go.panel.focusController.focusedElement == go)
-                    goFocused.SeenAt(tick);
+                titleShown.At(tick, previousTick, title.resolvedStyle.display != DisplayStyle.None);
+                hintHidden.At(tick, previousTick, hint.resolvedStyle.display == DisplayStyle.None);
+                goLocked.At(tick, previousTick, !go.enabledInHierarchy);
+                badgeGlowing.At(tick, previousTick, badgeHolder.ClassListContains("is-glowing"));
+                badgeAttached.At(tick, previousTick, ABadgeIsShowingIn(badgeHolder));
+                captionSwapped.At(tick, previousTick, caption.text != authoredCaption);
+                signalLit.At(tick, previousTick, signalLight.activeSelf);
+                goFocused.At(tick, previousTick, go.panel.focusController.focusedElement == go);
                 if (tick < 60 && Mathf.Abs(fader.resolvedStyle.opacity - tick / 60f) > 0.05f || tick >= 60 && fader.resolvedStyle.opacity < 0.99f)
                     fadeErrors++;
                 if (Mathf.Abs(progress.value - Mathf.Min(1f, tick / 180f)) > 0.02f)
@@ -185,6 +199,7 @@ namespace BasicsSample.Tests
                     if (!slotCaption.StartsWith(caption.text) || Mathf.Abs(caption.text.Length - expectedLength) > 2)
                         revealErrors++;
                 }
+                previousTick = tick;
             }
             for (var settle = 0; settle < 10; settle++)
                 yield return null;
@@ -199,9 +214,9 @@ namespace BasicsSample.Tests
             AssertWindow("badge attached", badgeAttached, ClipTicks<Tl_Ui_AttachClip_TlData>(timeline, ticksPerSecond, data => data.Target.Id == 3));
             AssertWindow("caption swapped", captionSwapped, ClipTicks<Tl_Ui_TextClip_TlData>(timeline, ticksPerSecond, data => data.Target.Id == 5));
             var pingStart = ClipTicks<Tl_Ui_SignalClip_TlData>(timeline, ticksPerSecond, data => data.Code == 1).StartTick;
-            Assert.That(signalLit.FirstTick, Is.InRange(pingStart - 1, pingStart + 1), "the Ping signal turns the light on when its clip starts");
+            AssertStart("the Ping signal turns the light on when its clip starts", signalLit, pingStart);
             var focusStart = ClipTicks<Tl_Ui_FocusClip_TlData>(timeline, ticksPerSecond, data => data.Target.Id == 2).StartTick;
-            Assert.That(goFocused.FirstTick, Is.InRange(focusStart - 1, focusStart + 1), "the Focus clip focuses the Go button when it starts");
+            AssertStart("the Focus clip focuses the Go button when it starts", goFocused, focusStart);
             Assert.AreEqual(0, fadeErrors, "the fader's opacity follows its curve, then holds 1");
             Assert.AreEqual(0, progressErrors, "the progress bar follows its curve, then holds 1");
             Assert.AreEqual(0, revealErrors, "the caption shows the text slot revealed by its curve");

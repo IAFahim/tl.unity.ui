@@ -43,7 +43,10 @@ public static class MenuBuilder
     {
         var existing = AssetDatabase.LoadAssetAtPath<TimelineAsset>(path);
         if (existing != null)
+        {
+            PlayUntilAnotherScreenTakesTheChannel(existing);
             return existing;
+        }
         var timeline = TlTimelines.CreateAsset();
         AssetDatabase.CreateAsset(timeline, path);
         timeline.durationMode = TimelineAsset.DurationMode.FixedLength;
@@ -57,13 +60,25 @@ public static class MenuBuilder
         ((Tl_Ui_ShowClip_TlData)((TlClip)clip.asset).Data).Target = new UiTargetRef { Id = screenId };
         timeline.CreateMarkerTrack();
         var settings = timeline.markerTrack.CreateMarker<TlTimelineSettings>(0.0);
-        settings.End = TlEnd.Hold;
+        settings.End = TlEnd.Loop;
         settings.Channel = ScreenChannel;
         EditorUtility.SetDirty(clip.asset);
         EditorUtility.SetDirty(track);
         EditorUtility.SetDirty(timeline);
         AssetDatabase.SaveAssets();
         return timeline;
+    }
+
+    static void PlayUntilAnotherScreenTakesTheChannel(TimelineAsset timeline)
+    {
+        var settings = timeline.markerTrack == null ? null : timeline.markerTrack.GetMarkers().OfType<TlTimelineSettings>().FirstOrDefault();
+        if (settings == null || (settings.End == TlEnd.Loop && settings.Channel == ScreenChannel))
+            return;
+        settings.End = TlEnd.Loop;
+        settings.Channel = ScreenChannel;
+        EditorUtility.SetDirty(settings);
+        EditorUtility.SetDirty(timeline);
+        AssetDatabase.SaveAssets();
     }
 
     static InputActionReference LoadOrCreatePauseHotkey(string folder)

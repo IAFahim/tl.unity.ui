@@ -22,11 +22,7 @@ namespace MenuSample.Tests
         InputSettings _testSettings;
         Keyboard _keyboard;
 
-        static IEnumerator Frames(int count)
-        {
-            for (var frame = 0; frame < count; frame++)
-                yield return null;
-        }
+        const float ScreenTimelineSeconds = 0.5f;
 
         static void Click(VisualElement button)
         {
@@ -102,10 +98,18 @@ namespace MenuSample.Tests
             var quality = root.Q<DropdownField>("quality");
 
             yield return Until(() => mainScreen.resolvedStyle.display == DisplayStyle.Flex);
-            Assert.AreEqual(DisplayStyle.Flex, mainScreen.resolvedStyle.display, "the director plays the Main Screen timeline, which shows the main screen and holds");
+            Assert.AreEqual(DisplayStyle.Flex, mainScreen.resolvedStyle.display, "the director plays the Main Screen timeline, which shows the main screen and loops");
             Assert.AreEqual(DisplayStyle.None, settingsScreen.resolvedStyle.display);
-            yield return Frames(60);
-            Assert.AreEqual(DisplayStyle.Flex, mainScreen.resolvedStyle.display, "End Hold keeps the screen up after the timeline's last tick");
+            var pastThreeLengths = Time.fixedTime + 3f * ScreenTimelineSeconds;
+            var hiddenOnSomeFrame = false;
+            var runDeadline = Time.realtimeSinceStartup + 30f;
+            while (Time.fixedTime < pastThreeLengths && Time.realtimeSinceStartup < runDeadline)
+            {
+                hiddenOnSomeFrame |= mainScreen.resolvedStyle.display != DisplayStyle.Flex;
+                yield return null;
+            }
+            Assert.GreaterOrEqual(Time.fixedTime, pastThreeLengths, "game time ran past three lengths of the Main Screen timeline");
+            Assert.IsFalse(hiddenOnSomeFrame, "End Loop keeps the screen up past the timeline's last tick and across each wrap");
 
             root.Q<Button>("play").Focus();
             Assert.AreEqual("Start the game", tooltips.Label.text, "Tl UI Tooltips shows the button's tooltip on focus");
@@ -150,11 +154,19 @@ namespace MenuSample.Tests
             Assert.IsTrue(UiToolkitTickProbe.Install());
             UiToolkitTickProbe.Reset();
             UiToolkitTickProbe.Measuring = true;
-            yield return Frames(120);
+            var measuredUntil = Time.fixedTime + 2f * ScreenTimelineSeconds;
+            var measuredFrames = 0;
+            var measureDeadline = Time.realtimeSinceStartup + 30f;
+            while (measuredFrames < 120 || (Time.fixedTime < measuredUntil && Time.realtimeSinceStartup < measureDeadline))
+            {
+                measuredFrames++;
+                yield return null;
+            }
             UiToolkitTickProbe.Measuring = false;
             var uiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
             UiToolkitTickProbe.Uninstall();
-            Debug.Log("Menu allocation: UI Toolkit panel update " + uiToolkitBytes + " B over 120 frames");
+            Debug.Log("Menu allocation: UI Toolkit panel update " + uiToolkitBytes + " B over " + measuredFrames + " frames and two loops of the screen timeline");
+            Assert.GreaterOrEqual(Time.fixedTime, measuredUntil, "the window spans two loops of the screen timeline");
             Assert.AreEqual(0L, uiToolkitBytes, "the menu at rest allocates nothing in UI Toolkit's update");
         }
     }

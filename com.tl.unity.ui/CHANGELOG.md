@@ -7,6 +7,10 @@
 - `TlUiBufferRows<T>.Target`: show one entity's buffer, such as the local player's backpack.
 - Hud sample: a hand (Hand View with Target) and a backpack (Backpack Rows with Target) with a Swap button, and `data-source-type` on the hand section and the row template.
 
+### Fixed
+- Menu sample: the main screen no longer disappears half a second after Play. Its two screen timelines ended with **Hold**, and a held timeline stops applying its Show clip. They now **Loop**; **Build Menu** switches existing screen timelines over. The test now waits three timeline lengths of game time instead of 60 frames, which could pass before the timeline ended, and its 0 B window spans two loops (#3).
+- Basics sample test: a clip's start and end are checked against the frames around them, so a slow frame that covers several ticks (the first frame after Play, or a busy machine) no longer fails "starts with its clip".
+
 ## 0.3.0-preview.6
 
 ### Changed
