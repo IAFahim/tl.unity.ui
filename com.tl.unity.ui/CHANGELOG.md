@@ -9,6 +9,7 @@
 
 ### Fixed
 - Menu sample: the main screen no longer disappears half a second after Play. Its two screen timelines ended with **Hold**, and a held timeline stops applying its Show clip. They now **Loop**; **Build Menu** switches existing screen timelines over. The test now waits three timeline lengths of game time instead of 60 frames, which could pass before the timeline ended, and its 0 B window spans two loops (#3).
+- `TlSmoothBinding` schedules its easing step when it attaches to an element instead of on the first ease, so the first ease of each binding allocates nothing in UI Toolkit's update. Before, a Smooth binding whose first ease fell inside the Hud test's measured window allocated 300-350 B in one tick (#4). New test: `ASmoothBindingsFirstEaseAllocatesNothingInUiToolkitsUpdate`.
 - Basics sample test: a clip's start and end are checked against the frames around them, so a slow frame that covers several ticks (the first frame after Play, or a busy machine) no longer fails "starts with its clip".
 
 ## 0.3.0-preview.6

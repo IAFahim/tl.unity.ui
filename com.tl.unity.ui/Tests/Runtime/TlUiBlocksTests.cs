@@ -154,6 +154,44 @@ namespace TlUiPackage.Tests
             CollectionAssert.AreEqual(new[] { RequestOp.Start, RequestOp.Stop }, Requests(), "other fields changing do not re-fire the trigger");
         }
 
+        [UnityTest]
+        public IEnumerator ASmoothBindingsFirstEaseAllocatesNothingInUiToolkitsUpdate()
+        {
+            var bar = new ProgressBar { name = "bar", lowValue = 0f, highValue = 1f };
+            var smooth = new TlSmoothBinding { Seconds = 0f };
+            yield return BuildScreen(panel => { }, root =>
+            {
+                bar.SetBinding("value", Bound(smooth, nameof(TestSettingsData.Volume)));
+                root.Add(bar);
+            });
+            yield return Frames(10);
+            Assert.AreEqual(0.45f, bar.value, 0.0001f, "the binding is attached and shows the first value");
+            SetSettings(new TestSettingsData { Volume = 0.6f, Muted = true, Coins = 100 });
+            yield return Frames(10);
+            Assert.AreEqual(0.6f, bar.value, 0.0001f, "with no seconds the bar jumps, which warms the data change and the bar without easing");
+            smooth.Seconds = 0.2f;
+
+            Assert.IsTrue(UiToolkitTickProbe.Install(), "the probe finds UI Toolkit's panel update in the player loop");
+            try
+            {
+                UiToolkitTickProbe.Reset();
+                UiToolkitTickProbe.Measuring = true;
+                SetSettings(new TestSettingsData { Volume = 0.9f, Muted = true, Coins = 100 });
+                var easeDeadline = Time.realtimeSinceStartup + 3f;
+                while (Mathf.Abs(bar.value - 0.9f) > 0.0001f && Time.realtimeSinceStartup < easeDeadline)
+                    yield return null;
+                yield return Frames(5);
+                UiToolkitTickProbe.Measuring = false;
+                Assert.AreEqual(0.9f, bar.value, 0.0001f, "the first ease runs to the new value");
+                Assert.Greater(UiToolkitTickProbe.Ticks, 5, "the probe measured the ease");
+                Assert.AreEqual(0L, UiToolkitTickProbe.AllocatedBytes, "the first ease allocates nothing: the binding schedules its step when it attaches, not when it first eases");
+            }
+            finally
+            {
+                UiToolkitTickProbe.Uninstall();
+            }
+        }
+
 #if UNITY_EDITOR
         [UnityTest]
         public IEnumerator BindingsAuthoredInUxmlKeepEveryAttribute()

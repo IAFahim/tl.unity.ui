@@ -164,8 +164,10 @@ namespace MenuSample.Tests
             }
             UiToolkitTickProbe.Measuring = false;
             var uiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
+            var largestTick = UiToolkitTickProbe.LargestTick;
+            var ticks = UiToolkitTickProbe.Ticks;
             UiToolkitTickProbe.Uninstall();
-            Debug.Log("Menu allocation: UI Toolkit panel update " + uiToolkitBytes + " B over " + measuredFrames + " frames and two loops of the screen timeline");
+            Debug.Log("Menu allocation: UI Toolkit panel update " + uiToolkitBytes + " B over " + ticks + " ticks (largest " + largestTick + " B), " + measuredFrames + " frames and two loops of the screen timeline");
             Assert.GreaterOrEqual(Time.fixedTime, measuredUntil, "the window spans two loops of the screen timeline");
             Assert.AreEqual(0L, uiToolkitBytes, "the menu at rest allocates nothing in UI Toolkit's update");
         }

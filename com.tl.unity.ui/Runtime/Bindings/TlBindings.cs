@@ -170,6 +170,7 @@ namespace TlUi
                 _target = element;
                 _from = _to = _shown = number;
                 Show();
+                _step = element.schedule.Execute(StepWhileEasing).Every(0);
                 return default;
             }
             if (number == _to)
@@ -184,7 +185,6 @@ namespace TlUi
                 return default;
             }
             _easing = true;
-            _step ??= element.schedule.Execute(StepWhileEasing).Every(0);
             return default;
         }
     }
