@@ -10,6 +10,7 @@ using Unity.Entities;
 using Unity.Properties;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityEngine.Timeline;
 using UnityEngine.UIElements;
 
 namespace TlUiPackage.Tests
@@ -182,6 +183,45 @@ namespace TlUiPackage.Tests
             CollectionAssert.AreEqual(new[] { (10, 1), (11, 2), (12, 42) }, Inbox(), "pointer enter, pointer leave and value changed send their codes; value changed sends the new value");
             var ops = _world.EntityManager.GetBuffer<Tl.Unity.TimelineRequest>(_host).AsNativeArray().ToArray().Select(request => request.Op).ToArray();
             CollectionAssert.AreEqual(new[] { RequestOp.Start, RequestOp.Stop, RequestOp.Pause, RequestOp.Resume, RequestOp.Start }, ops, "each button sends its verb for timeline slot 0; Submit (keyboard or gamepad) on the Play button plays again");
+        }
+
+        [UnityTest]
+        public IEnumerator ATimelineAssetBindingSurvivesRemovingAnEarlierSlot()
+        {
+            var inventory = ScriptableObject.CreateInstance<TimelineAsset>();
+            var quit = ScriptableObject.CreateInstance<TimelineAsset>();
+            try
+            {
+                var button = new Button { name = "inventory" };
+                yield return BuildScreen(panel =>
+                {
+                    panel.Targets.Add(new UiTarget { Id = 0, Selector = "#inventory" });
+                    panel.Commands.Add(new UiCommand { TimelineSlot = 2, TimelineAsset = inventory, HasTimelineAsset = true });
+                }, root => root.Add(button));
+
+                var inventoryId = new TlAssetId(5, 6, 7, 8);
+                var slots = _world.EntityManager.GetBuffer<UiTimelineSlot>(_host);
+                slots.Add(default);
+                slots.Add(new UiTimelineSlot { Timeline = new TlTimeline { Asset = inventoryId }, Asset = inventory });
+                slots.Add(new UiTimelineSlot { Timeline = new TlTimeline { Asset = new TlAssetId(9, 10, 11, 12) }, Asset = quit });
+                Send<ClickEvent>(button);
+                var requests = _world.EntityManager.GetBuffer<TimelineRequest>(_host);
+                Assert.AreEqual(inventoryId.ToHash128(), requests[0].Asset);
+
+                slots.RemoveAt(1);
+                Send<ClickEvent>(button);
+                Assert.AreEqual(inventoryId.ToHash128(), requests[1].Asset);
+
+                slots.RemoveAt(1);
+                LogAssert.Expect(LogType.Warning, "Tl UI Panel: choose a timeline this screen plays.");
+                Send<ClickEvent>(button);
+                Assert.AreEqual(2, requests.Length);
+            }
+            finally
+            {
+                Object.Destroy(inventory);
+                Object.Destroy(quit);
+            }
         }
 
         [UnityTest]

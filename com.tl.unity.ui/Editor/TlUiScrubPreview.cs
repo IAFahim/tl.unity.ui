@@ -96,18 +96,27 @@ namespace TlUi.Editor
             var recording = RecordingOf(director, timelinesObject);
             if (recording.Switches.Count == 0)
                 return;
+            for (var index = s_Previewing.Count - 1; index >= 0; index--)
+            {
+                var panel = s_Previewing[index];
+                if (panel != null && TlUiScreens.PanelBelongsTo(panel, timelinesObject))
+                    continue;
+                if (panel != null)
+                    panel.StopPreview();
+                s_Previewing.RemoveAt(index);
+            }
             var tick = Mathf.Clamp(TlPreview.TickOf(director), 0, recording.Switches.Count - 1);
-            if (tick == recording.ShownTick)
-                return;
-            recording.ShownTick = tick;
             foreach (var panel in Object.FindObjectsByType<TlUiPanel>(FindObjectsInactive.Exclude))
             {
-                if (!panel.isActiveAndEnabled)
+                if (!panel.isActiveAndEnabled || !TlUiScreens.PanelBelongsTo(panel, timelinesObject))
+                    continue;
+                if (tick == recording.ShownTick && s_Previewing.Contains(panel))
                     continue;
                 panel.ShowPreview(recording.TargetNames, recording.Switches[tick], recording.Channels[tick]);
                 if (!s_Previewing.Contains(panel))
                     s_Previewing.Add(panel);
             }
+            recording.ShownTick = tick;
             EditorApplication.QueuePlayerLoopUpdate();
         }
 
@@ -118,7 +127,7 @@ namespace TlUi.Editor
                 return recording;
             recording = new Recording { Version = version };
             foreach (var name in timelinesObject.TargetNames)
-                recording.TargetNames.Add(name ?? "");
+                recording.TargetNames.Add(TlUiTimelines.TargetNameFits(name) ? name ?? "" : "");
             TlPreview.Record(director, recording.Keep);
             s_Recordings[director] = recording;
             return recording;

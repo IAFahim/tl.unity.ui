@@ -95,11 +95,21 @@ namespace TlUi.Editor
                         names.Add(name);
             foreach (var panel in Object.FindObjectsByType<TlUiPanel>(FindObjectsInactive.Exclude))
             {
+                if (timelinesObject != null && !TlUiScreens.PanelBelongsTo(panel, timelinesObject))
+                    continue;
                 var screen = panel.Panel != null ? panel.Panel.visualTreeAsset : null;
                 if (screen != null)
                     AddElementNames(screen.Instantiate(), names);
             }
             return names.ToList();
+        }
+
+        internal static void ExplainLongNames(GenericMenu menu, IEnumerable<string> names)
+        {
+            if (!names.Any(name => !TlUiTimelines.TargetNameFits(name)))
+                return;
+            menu.AddSeparator("");
+            menu.AddDisabledItem(new GUIContent(TlUiTimelines.TargetNameTooLong));
         }
 
         static void AddElementNames(VisualElement parent, SortedSet<string> names)
@@ -135,6 +145,8 @@ namespace TlUi.Editor
             var used = 0UL;
             foreach (var panel in Object.FindObjectsByType<TlUiPanel>(FindObjectsInactive.Include))
             {
+                if (timelinesObject != null && !TlUiScreens.PanelBelongsTo(panel, timelinesObject))
+                    continue;
                 foreach (var target in panel.Targets)
                     used |= BitOf(target.Id);
                 foreach (var list in panel.Lists)
@@ -186,6 +198,11 @@ namespace TlUi.Editor
 
         static int NameAtAnId(TlUiTimelines timelinesObject, string name, ulong usedByNumber)
         {
+            if (!TlUiTimelines.TargetNameFits(name))
+            {
+                Debug.LogWarning(TlUiTimelines.TargetNameTooLong, timelinesObject);
+                return -1;
+            }
             var names = timelinesObject.TargetNames;
             var id = names.IndexOf(name);
             if (id >= 0 && (usedByNumber & BitOf(id)) != 0)
@@ -212,7 +229,7 @@ namespace TlUi.Editor
             return id;
         }
 
-        public static TlUiTimelines TimelinesObjectInOpenScenes() => Object.FindObjectsByType<TlUiTimelines>(FindObjectsInactive.Include).FirstOrDefault();
+        public static TlUiTimelines TimelinesObjectInOpenScenes() => TlUiScreens.ForPanel(null);
 
         public static TlUiPanel FindAnyPanel() => Object.FindAnyObjectByType<TlUiPanel>(FindObjectsInactive.Include);
 

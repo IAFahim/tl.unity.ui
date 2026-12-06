@@ -4,7 +4,6 @@ using Tl.Ui;
 using Tl.Unity;
 using Tl.Unity.Editor;
 using Unity.Scenes;
-using Unity.Scenes.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -36,43 +35,50 @@ namespace TlUi.Editor
         [MenuItem("GameObject/Tl UI/Screen", false, 10)]
         static void CreateFromMenu()
         {
-            var created = Create(DefaultFolder);
+            if (!HasSavedScene())
+                return;
+            var selected = EditorUtility.SaveFolderPanel("Choose a folder for this Tl UI screen", "Assets", "Tl UI");
+            if (string.IsNullOrEmpty(selected))
+                return;
+            var relative = Path.GetRelativePath(Application.dataPath, selected).Replace('\\', '/');
+            if (relative == ".." || relative.StartsWith("../", System.StringComparison.Ordinal) || Path.IsPathRooted(relative))
+            {
+                EditorUtility.DisplayDialog("Tl UI Screen", "Choose a folder inside this project’s Assets folder.", "OK");
+                return;
+            }
+            var folder = relative == "." ? "Assets" : "Assets/" + relative;
+            if (!EditorUtility.DisplayDialog("Create Tl UI Screen",
+                "This creates a screen and five files in the selected folder. Undo removes the scene objects. The files stay in that folder.\n\n" + folder,
+                "Create Screen", "Cancel"))
+                return;
+            var created = Create(folder);
             if (created.Screen == null)
                 return;
             OpenTimelinesObject(created.Timelines);
-            TlUiScreens.ShowInTheTimelineWindow(created.Timeline);
+            TlUiScreens.EditTheMainTimeline(TlUiScreens.OpenForEditing(created.Timelines));
             Selection.activeGameObject = created.Screen;
         }
 
         public static PlayableDirector OpenTimelinesObject(SubScene timelines)
         {
-            if (timelines == null)
-                return null;
-            if (!timelines.EditingScene.isLoaded)
-                SubSceneUtility.EditScene(timelines);
-            var scene = timelines.EditingScene;
-            if (!scene.isLoaded)
-                return null;
-            foreach (var root in scene.GetRootGameObjects())
-                if (root.TryGetComponent<TlUiTimelines>(out _))
-                    return root.GetComponent<PlayableDirector>();
-            return null;
+            var host = TlUiScreens.OpenForEditing(timelines);
+            return host != null ? host.GetComponent<PlayableDirector>() : null;
         }
 
         public static Created Create(string folder)
         {
-            var screenScene = EditorSceneManager.GetActiveScene();
-            if (string.IsNullOrEmpty(screenScene.path))
-            {
-                EditorUtility.DisplayDialog("Tl UI Screen", "Save this scene first, then add the screen again.", "OK");
+            if (!HasSavedScene())
                 return default;
-            }
+            var screenScene = EditorSceneManager.GetActiveScene();
             CreateFolder(folder);
             var panelSettings = CreatePanelSettings(folder);
             var screenFile = CreateText(folder + "/Screen.uxml", StarterScreen);
             var timeline = CreateTimeline(folder + "/Screen Timeline.playable");
             var timelinesScenePath = CreateTimelinesScene(folder + "/Screen Timelines.unity", timeline, screenScene);
 
+            Undo.IncrementCurrentGroup();
+            var undoGroup = Undo.GetCurrentGroup();
+            Undo.SetCurrentGroupName("Create Tl UI Screen");
             var subSceneObject = new GameObject("Screen Timelines");
             var subScene = subSceneObject.AddComponent<SubScene>();
             subScene.SceneAsset = AssetDatabase.LoadAssetAtPath<SceneAsset>(timelinesScenePath);
@@ -85,9 +91,19 @@ namespace TlUi.Editor
             panelRenderer.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(screenFile);
             var panel = screen.AddComponent<TlUiPanel>();
             panel.Panel = panelRenderer;
+            panel.ScreenTimelines = subScene;
             Undo.RegisterCreatedObjectUndo(screen, "Create Tl UI Screen");
+            Undo.CollapseUndoOperations(undoGroup);
             EditorSceneManager.MarkSceneDirty(screenScene);
             return new Created { Screen = screen, Timelines = subScene, Timeline = timeline };
+        }
+
+        static bool HasSavedScene()
+        {
+            if (!string.IsNullOrEmpty(EditorSceneManager.GetActiveScene().path))
+                return true;
+            EditorUtility.DisplayDialog("Tl UI Screen", "Save this scene first, then add the screen again.", "OK");
+            return false;
         }
 
         static void CreateFolder(string folder)
@@ -147,7 +163,7 @@ namespace TlUi.Editor
             AddStarterAnimate(timeline, UiProperty.Opacity, 0f, 1f);
             AddStarterAnimate(timeline, UiProperty.MoveY, 60f, 0f);
             EditorUtility.SetDirty(timeline);
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(timeline);
             return timeline;
         }
 

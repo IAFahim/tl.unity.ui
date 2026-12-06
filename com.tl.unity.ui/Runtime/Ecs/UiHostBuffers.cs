@@ -1,6 +1,7 @@
 using Tl;
 using Unity.Collections;
 using Unity.Entities;
+using UnityEngine.Timeline;
 
 namespace TlUi
 {
@@ -8,6 +9,7 @@ namespace TlUi
     public struct UiTimelineSlot : IBufferElementData
     {
         public TlTimeline Timeline;
+        public UnityObjectRef<TimelineAsset> Asset;
     }
 
     [InternalBufferCapacity(4)]

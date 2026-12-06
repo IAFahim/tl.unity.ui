@@ -1,9 +1,13 @@
 using System;
+using System.Runtime.CompilerServices;
 using Tl.Ui;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
+using UnityEngine.Timeline;
 using UnityEngine.UIElements;
+
+[assembly: InternalsVisibleTo("Tl.Unity.UI.Editor")]
 
 namespace TlUi
 {
@@ -12,6 +16,10 @@ namespace TlUi
     }
 
     public sealed class TlUiTimelineSlotAttribute : PropertyAttribute
+    {
+    }
+
+    internal sealed class TlUiDropCodeAttribute : PropertyAttribute
     {
     }
 
@@ -39,6 +47,9 @@ namespace TlUi
         [Tooltip("The UI timeline slot the play, stop, pause, resume and restart actions use: 0 is the director's Playable, 1 and up its Also Plays list.")]
         [TlUiTimelineSlot]
         public int TimelineSlot;
+
+        [HideInInspector] public TimelineAsset TimelineAsset;
+        [HideInInspector] public bool HasTimelineAsset;
 
         [Tooltip("The code Send To Game appends to the UI Command Inbox.")]
         public int GameCode;
@@ -70,6 +81,7 @@ namespace TlUi
         public int DragCode = -1;
 
         [Tooltip("Send To Game code for a row from another list dropped on this one (hand to table, bag to equipment): the dragged row is the payload, the row it lands on the target (-1 for empty space), and From List the list it came from. Containers only. -1: this list takes no drops. While any list takes drops, container rows can be lifted.")]
+        [TlUiDropCode]
         public int DropCode = -1;
     }
 
@@ -110,6 +122,9 @@ namespace TlUi
         [Tooltip("For timeline actions: 0 is the UI Sequence director's Playable, 1 and up its Also Plays list in order.")]
         [TlUiTimelineSlot]
         public int TimelineSlot;
+
+        [HideInInspector] public TimelineAsset TimelineAsset;
+        [HideInInspector] public bool HasTimelineAsset;
 
         [Tooltip("For Send To Game: the code game systems read from the UI Command Inbox buffer.")]
         public int GameCode;

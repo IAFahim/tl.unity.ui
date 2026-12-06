@@ -18,6 +18,8 @@ namespace TlUi.Editor
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public static class TlUiScreens
     {
+        internal const string AssignScreenTimelines = "Assign this screen’s Screen Timelines object.";
+
         public static List<TlUiTimelines> TimelinesObjectsInOpenScenes() => Object.FindObjectsByType<TlUiTimelines>(FindObjectsInactive.Include).ToList();
 
         public static List<TimelineAsset> Slots(TlUiTimelines timelinesObject)
@@ -42,11 +44,52 @@ namespace TlUi.Editor
         public static TlUiTimelines TimelinesObjectFor(TimelineAsset timeline)
         {
             var shownWithItsDirector = TlUiTargets.TimelinesObjectOf(TimelineEditor.inspectedDirector);
-            if (shownWithItsDirector != null)
+            if (Plays(shownWithItsDirector, timeline))
                 return shownWithItsDirector;
-            return TimelinesObjectsInOpenScenes().FirstOrDefault(timelinesObject => Plays(timelinesObject, timeline));
+            if (TimelineEditor.inspectedAsset == timeline && s_shownTimeline == timeline && Plays(s_shownTimelines, timeline))
+                return s_shownTimelines;
+            return ClosedSubScenesThatPlay(timeline).Any() ? null : Only(TimelinesObjectsInOpenScenes().Where(timelinesObject => Plays(timelinesObject, timeline)));
         }
 
+        static T Only<T>(IEnumerable<T> candidates) where T : class
+        {
+            using var list = candidates.GetEnumerator();
+            if (!list.MoveNext())
+                return null;
+            var first = list.Current;
+            return list.MoveNext() ? null : first;
+        }
+
+        internal static bool HasSeveralTimelinesObjects() => TimelinesObjectsInOpenScenes().Count + ClosedScreenTimelines().Count > 1;
+
+        internal static SubScene SubSceneFor(TlUiPanel panel)
+        {
+            if (panel != null && panel.ScreenTimelines != null)
+                return panel.ScreenTimelines;
+            return TimelinesObjectsInOpenScenes().Count == 0 ? Only(ClosedScreenTimelines()) : null;
+        }
+
+        internal static TlUiTimelines ForPanel(TlUiPanel panel) => ForPanel(panel, false);
+
+        internal static TlUiTimelines ForPanel(TlUiPanel panel, bool open)
+        {
+            var subScene = SubSceneFor(panel);
+            if (subScene != null)
+                return open ? OpenForEditing(subScene) : TimelinesInEditingScene(subScene);
+            return ClosedScreenTimelines().Count == 0 ? Only(TimelinesObjectsInOpenScenes()) : null;
+        }
+
+        internal static bool PanelBelongsTo(TlUiPanel panel, TlUiTimelines timelinesObject)
+        {
+            if (timelinesObject == null)
+                return false;
+            if (panel.ScreenTimelines != null)
+                return TimelinesInEditingScene(panel.ScreenTimelines) == timelinesObject;
+            return ForPanel(panel) == timelinesObject;
+        }
+
+        static TlUiTimelines s_shownTimelines;
+        static TimelineAsset s_shownTimeline;
         static string s_timelinesScriptPath;
 
         static string TimelinesScriptPath()
@@ -82,11 +125,14 @@ namespace TlUi.Editor
         public static void ForgetWhatWasFound() => s_closedFoundAt = double.MinValue;
 
         public static SubScene ClosedSubSceneThatPlays(TimelineAsset timeline)
+            => Only(ClosedSubScenesThatPlay(timeline));
+
+        static IEnumerable<SubScene> ClosedSubScenesThatPlay(TimelineAsset timeline)
         {
             var timelinePath = AssetDatabase.GetAssetPath(timeline);
             if (string.IsNullOrEmpty(timelinePath))
-                return null;
-            return ClosedScreenTimelines().FirstOrDefault(subScene => FilesTheSubSceneUses(subScene).Contains(timelinePath));
+                return Enumerable.Empty<SubScene>();
+            return ClosedScreenTimelines().Where(subScene => FilesTheSubSceneUses(subScene).Contains(timelinePath));
         }
 
         public static TlUiTimelines OpenForEditing(SubScene subScene)
@@ -98,16 +144,12 @@ namespace TlUi.Editor
                 SubSceneUtility.EditScene(subScene);
                 ForgetWhatWasFound();
             }
-            if (!IsOpenForEditing(subScene))
-                return null;
-            foreach (var root in subScene.EditingScene.GetRootGameObjects())
-            {
-                var timelinesObject = root.GetComponentInChildren<TlUiTimelines>(true);
-                if (timelinesObject != null)
-                    return timelinesObject;
-            }
-            return null;
+            return TimelinesInEditingScene(subScene);
         }
+
+        static TlUiTimelines TimelinesInEditingScene(SubScene subScene) => IsOpenForEditing(subScene)
+            ? Only(TimelinesObjectsInOpenScenes().Where(timelines => timelines.gameObject.scene == subScene.EditingScene))
+            : null;
 
         public static TlUiTimelines OpenEveryClosedScreenTimelines()
         {
@@ -121,26 +163,28 @@ namespace TlUi.Editor
             return first;
         }
 
-        public static TlUiTimelines FindOrOpenTimelinesObject()
-        {
-            var open = TimelinesObjectsInOpenScenes().FirstOrDefault();
-            return open != null ? open : OpenEveryClosedScreenTimelines();
-        }
+        public static TlUiTimelines FindOrOpenTimelinesObject() => ForPanel(null, true);
 
         public static TlUiTimelines FindOrOpenTimelinesObjectFor(TimelineAsset timeline)
         {
-            var open = TimelinesObjectsInOpenScenes().FirstOrDefault(timelinesObject => Plays(timelinesObject, timeline));
-            return open != null ? open : OpenForEditing(ClosedSubSceneThatPlays(timeline));
+            var open = TimelinesObjectsInOpenScenes().Where(timelinesObject => Plays(timelinesObject, timeline)).ToList();
+            var closed = ClosedSubScenesThatPlay(timeline).ToList();
+            if (open.Count == 0)
+                return OpenForEditing(Only(closed));
+            return open.Count == 1 && closed.Count == 0 ? open[0] : null;
         }
 
-        public static PlayableDirector ShowInTheTimelineWindow(TimelineAsset timeline)
+        public static PlayableDirector ShowInTheTimelineWindow(TimelineAsset timeline) => ShowInTheTimelineWindow(timeline, FindOrOpenTimelinesObjectFor(timeline));
+
+        internal static PlayableDirector ShowInTheTimelineWindow(TimelineAsset timeline, TlUiTimelines timelinesObject)
         {
-            var timelinesObject = FindOrOpenTimelinesObjectFor(timeline);
             var director = timelinesObject != null ? timelinesObject.GetComponent<PlayableDirector>() : null;
             if (director == null)
                 return null;
             if (Application.isBatchMode)
                 return director;
+            s_shownTimelines = timelinesObject;
+            s_shownTimeline = timeline;
             var window = TimelineEditor.GetOrCreateWindow();
             window.Show();
             window.locked = false;
@@ -156,16 +200,14 @@ namespace TlUi.Editor
         static bool OpenATimelineWithItsScreen(EntityId entityId, int line)
         {
             var timeline = EditorUtility.EntityIdToObject(entityId) as TimelineAsset;
-            if (timeline == null || FindOrOpenTimelinesObjectFor(timeline) == null)
-                return false;
-            return ShowInTheTimelineWindow(timeline) != null;
+            return timeline != null && ShowInTheTimelineWindow(timeline) != null;
         }
 
         public static void EditTheMainTimeline(TlUiTimelines timelinesObject)
         {
             var main = Slots(timelinesObject).FirstOrDefault();
             if (main != null)
-                ShowInTheTimelineWindow(main);
+                ShowInTheTimelineWindow(main, timelinesObject);
         }
 
         public static void EditTheMainTimelineOfAnyScreen()
@@ -195,11 +237,17 @@ namespace TlUi.Editor
             var director = timelinesObject != null ? timelinesObject.GetComponent<PlayableDirector>() : null;
             if (director == null)
                 return -1;
-            var main = director.playableAsset as TimelineAsset;
-            var folder = main != null ? Path.GetDirectoryName(AssetDatabase.GetAssetPath(main)).Replace('\\', '/') : TlUiScreenMenu.DefaultFolder;
+            var mainPath = AssetDatabase.GetAssetPath(director.playableAsset);
+            var destination = mainPath != null && mainPath.StartsWith("Assets/", System.StringComparison.Ordinal) ? mainPath : director.gameObject.scene.path;
+            if (string.IsNullOrEmpty(destination))
+            {
+                EditorUtility.DisplayDialog("New Timeline", "Save Screen Timelines before adding a timeline.", "OK");
+                return -1;
+            }
+            var folder = Path.GetDirectoryName(destination).Replace('\\', '/');
             var timeline = TlTimelines.CreateAsset();
             AssetDatabase.CreateAsset(timeline, AssetDatabase.GenerateUniqueAssetPath(folder + "/" + FileNameFrom(typedName) + ".playable"));
-            AssetDatabase.SaveAssets();
+            AssetDatabase.SaveAssetIfDirty(timeline);
             return AddExistingTimeline(timelinesObject, timeline);
         }
 
@@ -214,11 +262,10 @@ namespace TlUi.Editor
             var alsoPlays = TlInspectorModel.AlsoPlays(director, true);
             Undo.RecordObject(alsoPlays, "Add Tl UI Timeline");
             alsoPlays.Timelines.Add(timeline);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(alsoPlays);
             EditorUtility.SetDirty(alsoPlays);
             var scene = director.gameObject.scene;
             EditorSceneManager.MarkSceneDirty(scene);
-            if (!string.IsNullOrEmpty(scene.path))
-                EditorSceneManager.SaveScene(scene);
             return alsoPlays.Timelines.Count;
         }
 
@@ -240,11 +287,11 @@ namespace TlUi.Editor
         static void EditTheTimelineFromTheMenu()
         {
             var subScene = Selection.activeGameObject != null ? Selection.activeGameObject.GetComponent<SubScene>() : null;
-            var timelinesObject = subScene != null ? OpenForEditing(subScene) : Selection.activeGameObject != null ? Selection.activeGameObject.GetComponent<TlUiTimelines>() : null;
-            if (timelinesObject != null)
-                EditTheMainTimeline(timelinesObject);
-            else
-                EditTheMainTimelineOfAnyScreen();
+            var panel = PanelOnTheSelection();
+            var timelinesObject = subScene != null ? OpenForEditing(subScene) : panel != null ? ForPanel(panel, true) : Selection.activeGameObject.GetComponent<TlUiTimelines>();
+            if (timelinesObject == null && panel != null && HasSeveralTimelinesObjects())
+                EditorUtility.DisplayDialog("Tl UI", AssignScreenTimelines, "OK");
+            EditTheMainTimeline(timelinesObject);
         }
 
         [MenuItem("GameObject/Tl UI/Edit Timeline", true)]

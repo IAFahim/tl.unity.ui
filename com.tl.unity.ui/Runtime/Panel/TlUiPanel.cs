@@ -6,9 +6,11 @@ using Tl.Ui;
 using Tl.Unity;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Scenes;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Timeline;
 using UnityEngine.UIElements;
 
 namespace TlUi
@@ -56,6 +58,9 @@ namespace TlUi
 
         [Tooltip("The Panel Renderer this component drives. Filled in when the component is added next to it.")]
         public PanelRenderer Panel;
+
+        [Tooltip("The Screen Timelines SubScene for this screen.")]
+        public SubScene ScreenTimelines;
 
         [Header("Address")]
         [Tooltip("Optional: Ids by selector, for many elements at once (.card, Button). Clips usually name their target instead, by the element's Name in UI Builder.")]
@@ -108,11 +113,10 @@ namespace TlUi
         EntityQuery _signalsQuery;
         EntityQuery _focusQuery;
         EntityQuery _hostsQuery;
-        EntityQuery _hostsWithoutTimelineQuery;
-        EntityQuery _targetNamesQuery;
         Entity _host;
+        SubScene _hostSubScene;
+        Entity _targetNamesHost;
         readonly List<string> _targetNames = new List<string>();
-        bool _targetNamesRead;
         readonly List<string> _previewNames = new List<string>();
         UiSwitches _previewSwitches;
         UiChannels _previewChannels;
@@ -192,6 +196,39 @@ namespace TlUi
             return null;
         }
 
+#if UNITY_EDITOR
+        internal VisualElement FirstAuthoredElementOf(VisualElement root, string targetName, int id)
+        {
+            foreach (var target in Targets)
+            {
+                if (target.Id != id)
+                    continue;
+                var steps = UiSelector.Parse(target.Selector);
+                if (steps.Length == 0)
+                    continue;
+                var match = FirstChildMatching(root, element => MatchesWithAncestors(root, element, steps));
+                if (match != null)
+                    return match;
+            }
+            var named = string.IsNullOrEmpty(targetName) ? null : FirstChildMatching(root, element => element.name == targetName);
+            return named ?? FirstChildMatching(root, element => element.HasComponent<TlTarget>() && element.GetComponent<TlTarget>().Id == id);
+        }
+
+        static VisualElement FirstChildMatching(VisualElement parent, Func<VisualElement, bool> matches)
+        {
+            for (var child = 0; child < parent.hierarchy.childCount; child++)
+            {
+                var element = parent.hierarchy[child];
+                if (matches(element))
+                    return element;
+                var match = FirstChildMatching(element, matches);
+                if (match != null)
+                    return match;
+            }
+            return null;
+        }
+#endif
+
         public IList<VisualElement> RowElementsOf(int list) => list >= 0 && list < _lists.Count ? _lists[list].RowElements : null;
 
         public void Bind(World world)
@@ -202,11 +239,12 @@ namespace TlUi
             _channelsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiChannels>());
             _signalsQuery = entityManager.CreateEntityQuery(ComponentType.ReadWrite<TimelineEvent<UiSignal>>());
             _focusQuery = entityManager.CreateEntityQuery(ComponentType.ReadWrite<TimelineEvent<UiFocus>>());
-            _hostsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>(), ComponentType.ReadWrite<TimelineRequest>());
-            _hostsWithoutTimelineQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>(), ComponentType.ReadWrite<UiCommandInbox>());
-            _targetNamesQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTargetName>());
-            _targetNamesRead = false;
+            _hostsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>(), ComponentType.ReadWrite<UiCommandInbox>());
+            _targetNames.Clear();
+            _targetNamesHost = Entity.Null;
             _host = Entity.Null;
+            _hostSubScene = null;
+            _resolveRequested = true;
             _applyEverything = true;
         }
 
@@ -302,16 +340,21 @@ namespace TlUi
             CollectAuthoredTargetsUnder(root);
         }
 
-        void ReadTargetNames()
+        void ReadTargetNames(Entity host)
         {
-            _targetNamesQuery.CompleteDependency();
-            using var hosts = _targetNamesQuery.ToEntityArray(Allocator.Temp);
-            var names = _boundWorld.EntityManager.GetBuffer<UiTargetName>(hosts[0], true);
+            if (host == _targetNamesHost)
+                return;
+            var hadNames = _targetNames.Count > 0;
+            _targetNamesHost = host;
             _targetNames.Clear();
-            for (var id = 0; id < names.Length; id++)
-                _targetNames.Add(names[id].Name.ToString());
-            _targetNamesRead = true;
-            if (_targetNames.Count > 0 || _listsWaitForTargetNames)
+            var entities = _boundWorld.EntityManager;
+            if (host != Entity.Null && entities.HasBuffer<UiTargetName>(host))
+            {
+                var names = entities.GetBuffer<UiTargetName>(host, true);
+                for (var id = 0; id < names.Length; id++)
+                    _targetNames.Add(names[id].Name.ToString());
+            }
+            if (hadNames || _targetNames.Count > 0 || _listsWaitForTargetNames)
                 _resolveRequested = true;
             _listsWaitForTargetNames = false;
         }
@@ -605,20 +648,49 @@ namespace TlUi
 
         bool TryFindHostQuietly(out Entity host)
         {
+            if (ScreenTimelines == null)
+            {
+                _host = Entity.Null;
+                return _hostsQuery.TryGetSingletonEntity(out host);
+            }
             var entities = _boundWorld.EntityManager;
-            if (_host != Entity.Null && entities.Exists(_host) && entities.HasBuffer<UiTimelineSlot>(_host))
+            if (_hostSubScene == ScreenTimelines && _host != Entity.Null && entities.Exists(_host) && entities.HasBuffer<UiTimelineSlot>(_host))
             {
                 host = _host;
                 return true;
             }
+            _hostSubScene = ScreenTimelines;
+            _host = Entity.Null;
             host = Entity.Null;
-            var hostsQuery = _hostsQuery.IsEmptyIgnoreFilter ? _hostsWithoutTimelineQuery : _hostsQuery;
-            if (hostsQuery.IsEmptyIgnoreFilter)
+            if (_hostsQuery.IsEmptyIgnoreFilter)
                 return false;
-            hostsQuery.CompleteDependency();
-            using var hosts = hostsQuery.ToEntityArray(Allocator.Temp);
-            host = _host = hosts[0];
-            return true;
+            using var hosts = _hostsQuery.ToEntityArray(Allocator.Temp);
+            foreach (var candidate in hosts)
+            {
+                if (!entities.HasComponent<SceneTag>(candidate))
+                    continue;
+                var section = entities.GetSharedComponent<SceneTag>(candidate).SceneEntity;
+                if (!entities.HasComponent<SceneEntityReference>(section))
+                    continue;
+                var scene = entities.GetComponentData<SceneEntityReference>(section).SceneEntity;
+                if (!SceneBelongsToScreen(entities, scene))
+                    continue;
+                if (host != Entity.Null)
+                {
+                    host = Entity.Null;
+                    return false;
+                }
+                host = candidate;
+            }
+            _host = host;
+            return host != Entity.Null;
+        }
+
+        bool SceneBelongsToScreen(EntityManager entities, Entity scene)
+        {
+            if (entities.HasComponent<SubSceneReference>(scene))
+                return entities.GetComponentData<SubSceneReference>(scene).SubScene.Value == ScreenTimelines;
+            return entities.HasComponent<SceneReference>(scene) && entities.GetComponentData<SceneReference>(scene).SceneGUID == ScreenTimelines.SceneGUID;
         }
 
         bool TryFindHost(out Entity host)
@@ -626,16 +698,37 @@ namespace TlUi
             if (BoundWorldIsUsable() && TryFindHostQuietly(out host))
                 return true;
             host = Entity.Null;
-            Debug.LogWarning("Tl UI Panel: no object in the SubScene has a Tl UI Timelines component, so commands have nowhere to go.", this);
+            var message = ScreenTimelines == null && _boundWorld != null && _boundWorld.IsCreated && !_hostsQuery.IsEmptyIgnoreFilter
+                ? "Assign this screen’s Screen Timelines object."
+                : "Tl UI Panel: no single Tl UI Timelines object is available for this screen.";
+            Debug.LogWarning(message, this);
             return false;
         }
 
-        public void RequestTimeline(UiTimelineVerb verb, int slot)
+        public void RequestTimeline(UiTimelineVerb verb, int slot) => RequestTimeline(verb, slot, null, false);
+
+        void RequestTimeline(UiTimelineVerb verb, int slot, TimelineAsset asset, bool hasAsset)
         {
             if (!TryFindHost(out var host))
                 return;
             var entityManager = _boundWorld.EntityManager;
             var slots = entityManager.GetBuffer<UiTimelineSlot>(host, true);
+            if (hasAsset)
+            {
+                slot = -1;
+                if (asset != null)
+                    for (var index = 0; index < slots.Length; index++)
+                        if (slots[index].Asset.Value == asset)
+                        {
+                            slot = index;
+                            break;
+                        }
+                if (slot < 0)
+                {
+                    Debug.LogWarning("Tl UI Panel: choose a timeline this screen plays.", this);
+                    return;
+                }
+            }
             if (slot < 0 || slot >= slots.Length)
             {
                 Debug.LogWarning("Tl UI Panel: timeline slot " + slot + " does not exist; the UI Sequence director has " + slots.Length + " (its Playable and Also Plays).", this);
@@ -647,6 +740,11 @@ namespace TlUi
                 return;
             }
             var timeline = slots[slot].Timeline;
+            if (!timeline.IsValid)
+            {
+                Debug.LogWarning("Tl UI Panel: timeline slot " + slot + " is empty. Choose a timeline this screen plays.", this);
+                return;
+            }
             var requests = entityManager.GetBuffer<TimelineRequest>(host);
             switch (verb)
             {
@@ -679,7 +777,7 @@ namespace TlUi
                     SendToGame(reaction.GameCode, reaction.Code, -1);
                     break;
                 default:
-                    RequestTimeline(VerbOf(reaction.Do), reaction.TimelineSlot);
+                    RequestTimeline(VerbOf(reaction.Do), reaction.TimelineSlot, reaction.TimelineAsset, reaction.HasTimelineAsset);
                     break;
             }
             reaction.OnSignal?.Invoke();
@@ -705,7 +803,7 @@ namespace TlUi
                     SendToGame(command.GameCode, payload, -1);
                     break;
                 default:
-                    RequestTimeline(VerbOf(command.Do), command.TimelineSlot);
+                    RequestTimeline(VerbOf(command.Do), command.TimelineSlot, command.TimelineAsset, command.HasTimelineAsset);
                     break;
             }
         }
@@ -856,15 +954,13 @@ namespace TlUi
         {
             ForgetLists();
             _someListTakesDrops = false;
-            foreach (var binding in Lists)
-                _someListTakesDrops |= binding.DropCode >= 0;
             for (var index = 0; index < Lists.Count; index++)
             {
                 var binding = Lists[index];
                 var target = FirstElementOf(binding.TargetId);
                 if (!(binding.Rows is ITlUiRows rows) || binding.RowTemplate == null || target == null)
                 {
-                    if (binding.Rows is ITlUiRows && binding.RowTemplate != null && !_targetNamesRead)
+                    if (binding.Rows is ITlUiRows && binding.RowTemplate != null && _targetNamesHost == Entity.Null)
                     {
                         _listsWaitForTargetNames = true;
                         _lists.Add(new ListState(index, binding, null, null));
@@ -883,6 +979,8 @@ namespace TlUi
                     list.ShownCountVersion = rows.CountVersion;
                     HookUpTheListView(list);
                 }
+                else if (binding.DropCode >= 0)
+                    _someListTakesDrops = true;
                 _lists.Add(list);
             }
         }
@@ -976,6 +1074,15 @@ namespace TlUi
             return total;
         }
 
+        UiChannels ReadChannelsOfScreen(Entity host)
+        {
+            var total = default(UiChannels);
+            var entities = _boundWorld.EntityManager;
+            if (host != Entity.Null && entities.HasComponent<UiChannels>(host))
+                UiRules.MergeChannels(ref total, entities.GetComponentData<UiChannels>(host));
+            return total;
+        }
+
         void ApplySwitches(in UiSwitches latest)
         {
             var touchedIds = _applyEverything ? ulong.MaxValue : UiRules.TouchedIds(_shownSwitches, latest);
@@ -1022,17 +1129,20 @@ namespace TlUi
             _shownChannels = latest;
         }
 
-        void DrainSignals()
+        void DrainSignals(bool legacy, Entity screenHost)
         {
             if (_signalsQuery.IsEmptyIgnoreFilter)
                 return;
             _drainedCodes.Clear();
             var entityManager = _boundWorld.EntityManager;
+            var onlyScreenHost = !legacy && _hostsQuery.TryGetSingletonEntity(out var singleHost) && singleHost == screenHost;
             _signalsQuery.CompleteDependency();
             using (var hosts = _signalsQuery.ToEntityArray(Allocator.Temp))
             {
                 foreach (var host in hosts)
                 {
+                    if (!legacy && host != screenHost && (!onlyScreenHost || entityManager.HasBuffer<UiTimelineSlot>(host)))
+                        continue;
                     var signals = entityManager.GetBuffer<TimelineEvent<UiSignal>>(host);
                     for (var i = 0; i < signals.Length; i++)
                         _drainedCodes.Add(signals[i].Record.Value.Code);
@@ -1045,7 +1155,7 @@ namespace TlUi
                         React(reaction);
         }
 
-        void DrainFocus()
+        void DrainFocus(bool legacy, Entity screenHost)
         {
             if (_focusQuery.IsEmptyIgnoreFilter)
                 return;
@@ -1056,6 +1166,8 @@ namespace TlUi
             {
                 foreach (var host in hosts)
                 {
+                    if (!legacy && host != screenHost)
+                        continue;
                     var focus = entityManager.GetBuffer<TimelineEvent<UiFocus>>(host);
                     for (var i = 0; i < focus.Length; i++)
                         _drainedCodes.Add(focus[i].Record.Value.Id);
@@ -1179,15 +1291,28 @@ namespace TlUi
             if (_resolvedRoot == null || !BoundWorldIsUsable())
                 return;
             ReportInputStateFromLastLayout();
-            if (!_targetNamesRead && !_targetNamesQuery.IsEmptyIgnoreFilter)
-                ReadTargetNames();
+            TryFindHostQuietly(out var host);
+            ReadTargetNames(host);
             if (_resolveRequested)
                 Resolve(_resolvedRoot);
-            ApplySwitches(ReadSwitchesOfEveryHost());
-            ApplyChannels(ReadChannelsOfEveryHost());
+            var legacy = ScreenTimelines == null && (host != Entity.Null || _hostsQuery.IsEmptyIgnoreFilter);
+            if (legacy)
+            {
+                ApplySwitches(ReadSwitchesOfEveryHost());
+                ApplyChannels(ReadChannelsOfEveryHost());
+            }
+            else
+            {
+                var entities = _boundWorld.EntityManager;
+                ApplySwitches(host != Entity.Null && entities.HasComponent<UiSwitches>(host) ? entities.GetComponentData<UiSwitches>(host) : default);
+                ApplyChannels(ReadChannelsOfScreen(host));
+            }
             UpdateLists();
-            DrainSignals();
-            DrainFocus();
+            if (legacy || host != Entity.Null)
+            {
+                DrainSignals(legacy, host);
+                DrainFocus(legacy, host);
+            }
             _applyEverything = false;
         }
     }

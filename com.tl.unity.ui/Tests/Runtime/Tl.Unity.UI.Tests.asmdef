@@ -9,6 +9,7 @@
     "Unity.Collections",
     "Unity.Entities",
     "Unity.InputSystem",
+    "Unity.Timeline",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

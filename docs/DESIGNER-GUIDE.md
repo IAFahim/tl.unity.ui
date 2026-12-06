@@ -29,7 +29,8 @@ If a window is missing, reopen it from the **Window** menu:
 
 1. Save your scene (**File > Save**).
 2. Right-click empty space in the **Hierarchy** and pick **Tl UI > Screen**.
-3. Press **Play**.
+3. Choose a folder inside **Assets** and click **Create Screen**.
+4. Press **Play**.
 
 Hello fades in and slides up:
 
@@ -61,14 +62,14 @@ What the menu made:
 |---|---|---|
 | Hierarchy | **Screen** | shows the UI. It has a Panel Renderer and a Tl UI Panel |
 | Hierarchy | **Screen Timelines** | a SubScene that holds the object that plays the timelines |
-| Project, `Assets/Tl UI` | `Screen.uxml` | the layout you edit in UI Builder |
-| Project, `Assets/Tl UI` | `Screen Timeline.playable` | the timeline with the clips |
+| Project, selected folder | `Screen.uxml` | the layout you edit in UI Builder |
+| Project, selected folder | `Screen Timeline.playable` | the timeline with the clips |
 
 ## 2. Lay out the screen in UI Builder
 
 ![Step 2: design the screen in UI Builder](images/step-2-ui-builder.svg)
 
-1. Click **Layout** on the Screen's Edit bar. UI Builder opens. (Double-clicking `Assets/Tl UI/Screen.uxml` in the Project window does the same.)
+1. Click **Layout** on the Screen's Edit bar. UI Builder opens. You can also double-click `Screen.uxml` in the selected folder in the Project window.
 2. Drag an element from the **Library** onto the screen, or onto UI Builder's **Hierarchy**:
    - **Label**: text;
    - **Button**: something to click;
@@ -175,7 +176,7 @@ Select **Screen** in the Hierarchy. Its **Tl UI Panel** component has these tabl
   ![The Timeline list on a Commands row](images/unity-timeline-menu.png)
 - **Lists**: pick the container in **Target** by name. Rows come from an asset, or from the game, drawn with a row template (a small UXML).
   - **Drag Code**: a row dropped on another row of the same list (swap, reorder).
-  - **Drop Code**: a row dropped here from another list (hand to table, bag to equipment).
+  - **Drop Code**: a row dropped here from another list (hand to table, bag to equipment). Cross-list drops need a VisualElement container. ListView supports reordering within its own list.
 - **Signals**: what a Signal clip, or the game, sets off.
 - **Class Slots**, **Text Slots**, **Template Slots**: the names behind the Add Class, Text and Attach dropdowns. You can also add them from the clip's dropdown, with **New class name…** and **New text…**.
 
@@ -196,7 +197,7 @@ Each recipe is clicks only.
 **A button that pops when clicked**
 1. Select **Screen**. Under **Tl UI Panel > Commands**, click **+**.
 2. Set the new row: **Target** the button, **On** Click, **Do** Restart Timeline.
-3. Click **Timeline** and pick **New timeline…**, then **Add**. It is named after the button, for example `play clicked`, and opens in the Timeline window.
+3. Click **Timeline** and pick **New timeline…**, then **Add**. It is named after the button, for example `play clicked`, and opens in the Timeline window. Save **Screen Timelines** to keep the assignment.
 4. In it: **+ > UI > Animate**, **Add Tl Clip**, **Target** the button, **Preset** **Attention > Pop (grow and back)**.
 5. Press Play and click the button.
 

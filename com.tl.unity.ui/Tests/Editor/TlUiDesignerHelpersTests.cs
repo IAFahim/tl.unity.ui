@@ -8,6 +8,7 @@ using TlUi.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace TlUiPackage.EditorTests
 {
@@ -58,7 +59,7 @@ namespace TlUiPackage.EditorTests
             var alsoPlays = director.GetComponent<TlAlsoPlays>();
             CollectionAssert.AreEqual(new[] { playClicked }, alsoPlays.Timelines, "listed in Also Plays, which the baker numbers from slot 1");
             CollectionAssert.IsEmpty(alsoPlays.PlayOnAwake, "and not started by itself");
-            Assert.IsFalse(created.Timelines.EditingScene.isDirty, "Screen Timelines is saved, so the new slot is kept");
+            Assert.IsTrue(created.Timelines.EditingScene.isDirty, "the new assignment waits for the designer to save Screen Timelines");
             Assert.AreEqual(timelinesObject, TlUiScreens.TimelinesObjectFor(playClicked), "a clip on the new timeline gets element names too");
             Assert.AreEqual(1, TlUiScreens.AddExistingTimeline(timelinesObject, playClicked), "adding it again keeps its slot");
             Assert.AreEqual("Screen Timeline (the main timeline)", TlUiTimelineSlotDrawer.LabelOfSlot(TlUiScreens.Slots(timelinesObject), 0));
@@ -66,10 +67,40 @@ namespace TlUiPackage.EditorTests
             Assert.IsNull(TlUiTimelineSlotDrawer.LabelOfSlot(TlUiScreens.Slots(timelinesObject), 2));
 
             var mainTimeline = director.playableAsset;
+            Assert.IsTrue(EditorSceneManager.SaveScene(created.Timelines.EditingScene));
             EditorSceneManager.CloseScene(created.Timelines.EditingScene, true);
             TlUiScreens.ForgetWhatWasFound();
             Assert.AreEqual(created.Timelines, TlUiScreens.ClosedSubSceneThatPlays(playClicked), "double-clicking the new timeline later finds its closed Screen Timelines");
             Assert.AreEqual(mainTimeline, TlUiScreens.ShowInTheTimelineWindow(playClicked).playableAsset, "and opens it again");
+        }
+
+        [Test]
+        public void ScreenTimelineAssignmentsBelongToEachScreen()
+        {
+            var first = ANewScreen();
+            var second = TlUiScreenMenu.Create(HelpersFolder);
+            var firstPanel = first.Screen.GetComponent<TlUiPanel>();
+            var secondPanel = second.Screen.GetComponent<TlUiPanel>();
+            Assert.AreEqual(first.Timelines, firstPanel.ScreenTimelines);
+            Assert.AreEqual(second.Timelines, secondPanel.ScreenTimelines);
+
+            var firstHost = TlUiScreenMenu.OpenTimelinesObject(first.Timelines).GetComponent<TlUiTimelines>();
+            var secondHost = TlUiScreenMenu.OpenTimelinesObject(second.Timelines).GetComponent<TlUiTimelines>();
+            Assert.AreEqual(firstHost, TlUiScreens.TimelinesObjectFor(first.Timeline));
+            Assert.AreEqual(secondHost, TlUiScreens.TimelinesObjectFor(second.Timeline));
+            Assert.IsNull(TlUiScreens.FindOrOpenTimelinesObject(), "an unassigned screen has two possible hosts");
+        }
+
+        [Test]
+        public void ATargetNameCanUseAtMostSixtyOneUtf8Bytes()
+        {
+            var created = ANewScreen();
+            var host = TlUiScreenMenu.OpenTimelinesObject(created.Timelines).GetComponent<TlUiTimelines>();
+            var sixtyOneBytes = new string('é', 30) + "a";
+            Assert.AreEqual(1, TlUiTargets.IdForName(host, sixtyOneBytes));
+            LogAssert.Expect(LogType.Warning, "This element name is too long for a Tl UI target. Shorten its Name in UI Builder to 61 UTF-8 bytes or fewer.");
+            Assert.AreEqual(-1, TlUiTargets.IdForName(host, new string('é', 31)));
+            CollectionAssert.AreEqual(new[] { "hello", sixtyOneBytes }, host.TargetNames);
         }
 
         [Test]

@@ -16,11 +16,12 @@ Game code never calls the UI and never holds a reference to it. Game code writes
 
 ![Where things are in the Unity Editor](docs/images/editor-map.svg)
 
-### 1. Your first screen, in one click
+### 1. Make your first screen
 
 1. Save your scene.
 2. In the **Hierarchy** (the list of objects, top left), right-click on empty space and pick **Tl UI > Screen**.
-3. Press **Play** (top middle). A blue **Hello** fades in and slides up.
+3. Choose a folder inside **Assets** and click **Create Screen**.
+4. Press **Play** (top middle). A blue **Hello** fades in and slides up.
 
 ![Step 1: make a screen](docs/images/step-1-create-screen.svg)
 
@@ -100,7 +101,7 @@ Class, Text and Template fields are lists too. Choose **New class name…** or *
 
 ![Step 2: design the screen in UI Builder](docs/images/step-2-ui-builder.svg)
 
-Names are stored on the **Screen Timelines** object (**Tl UI Timelines > Target Names**) and baked into ECS as fixed strings. Play mode allocates nothing for them. You never type a number.
+Names are stored on the linked **Screen Timelines** object (**Tl UI Timelines > Target Names**) and baked into ECS as fixed strings. A target name can use up to 61 UTF-8 bytes.
 
 ### 6. Cards, inventory, drag and drop
 
@@ -135,7 +136,7 @@ Import the samples from **Window > Package Manager > Tl Unity UI > Samples**. Af
 ![Step 5: buttons, lists and drag and drop](docs/images/step-5-panel.svg)
 
 How dragging works:
-- Any list on the **Tl UI Panel** (**Lists**) can take part.
+- Cross-list drops need a VisualElement container. ListView supports reordering within its own list.
 - **Drag Code**: what to send when a row is dropped on another row of the same list, to swap or reorder.
 - **Drop Code**: what to send when a row from another list lands on this one, like hand → table or bag → equipment.
 - While you drag, a copy of the row follows the pointer. Style it in USS:
@@ -330,7 +331,7 @@ Preview, version `0.3.0-preview.6`. Checked on Unity `7000.0.0a21` on Windows 11
   - a slot picked from a dropdown reaching the clip;
   - scrubbing: hide and restore, the playhead exactly at the end, and the starter's fade and move;
   - the element named hello hiding in Play mode;
-  - the Timeline button: finding and opening a closed Screen Timelines, element names on a timeline from Also Plays, and New timeline… becoming slot 1 in Also Plays (not Play On Awake), saved;
+  - the Timeline button: finding and opening a closed Screen Timelines, element names on a timeline from Also Plays, and New timeline… becoming slot 1 in Also Plays (not Play On Awake);
   - a Commands or Signals row suggesting a timeline name (`play clicked`, `Signal 3`);
   - Animate presets: what each writes, the clip's new length and name, and Tl's downhill starting Ease being caught;
   - a Timeline field on a row that does not play a timeline showing as not used.

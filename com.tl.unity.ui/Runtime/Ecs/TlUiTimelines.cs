@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text;
 using UnityEngine;
 using UnityEngine.Playables;
 
@@ -12,7 +13,11 @@ namespace TlUi
     {
         public const int MostTargetNames = 64;
 
-        [Tooltip("Element names from your UXML that clips can target. A clip targeting a name drives every element with that name, in every Tl UI Panel. Right-click a UI clip and pick Tl UI Target to add names; the order is what clips store, so do not reorder or remove names clips use.")]
+        internal const string TargetNameTooLong = "This element name is too long for a Tl UI target. Shorten its Name in UI Builder to 61 UTF-8 bytes or fewer.";
+
+        internal static bool TargetNameFits(string name) => name == null || Encoding.UTF8.GetByteCount(name) <= 61;
+
+        [Tooltip("Element names from your UXML that clips can target on panels linked to this Screen Timelines. Right-click a UI clip and pick Tl UI Target to add names. Keep each name at its assigned position because clips store that position.")]
         public List<string> TargetNames = new List<string>();
     }
 }

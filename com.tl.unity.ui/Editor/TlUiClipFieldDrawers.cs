@@ -8,6 +8,7 @@ using UnityEditor.SceneManagement;
 using UnityEditor.Timeline;
 using UnityEngine;
 using UnityEngine.Timeline;
+using ListView = UnityEngine.UIElements.ListView;
 
 namespace TlUi.Editor
 {
@@ -45,6 +46,12 @@ namespace TlUi.Editor
     public static class TlUiPanelLists
     {
         public static List<TlUiPanel> PanelsInOpenScenes() => UnityEngine.Object.FindObjectsByType<TlUiPanel>(FindObjectsInactive.Exclude).ToList();
+
+        internal static List<TlUiPanel> PanelsForInspectedTimeline()
+        {
+            var timelines = TlUiScreens.TimelinesObjectFor(TimelineEditor.inspectedAsset);
+            return PanelsInOpenScenes().Where(panel => TlUiScreens.PanelBelongsTo(panel, timelines)).ToList();
+        }
 
         public static string NameAtSlot(IEnumerable<IList<string>> listsOfEveryPanel, int slot)
         {
@@ -137,7 +144,7 @@ namespace TlUi.Editor
         const string NotOnAScreenYet = "No Screen Timelines plays this timeline yet, so element names can't be shown here.";
         const string NoTimelineShown = "Open this clip's timeline in the Timeline window to pick the element by name.";
 
-        enum Names { Shown, ScreenTimelinesIsClosed, NotOnAScreenYet, NoTimelineShown }
+        enum Names { Shown, ScreenTimelinesIsClosed, NotOnAScreenYet, SeveralScreens, NoTimelineShown }
 
         static Names WhatCanBeShown(SerializedProperty property)
         {
@@ -148,15 +155,23 @@ namespace TlUi.Editor
                 return Names.Shown;
             if (TlUiScreens.ClosedSubSceneThatPlays(timeline) != null)
                 return Names.ScreenTimelinesIsClosed;
+            if (TlUiScreens.HasSeveralTimelinesObjects())
+                return Names.SeveralScreens;
             return TlUiScreens.TimelinesObjectsInOpenScenes().Count > 0 || TlUiScreens.ClosedScreenTimelines().Count > 0 ? Names.NotOnAScreenYet : Names.NoTimelineShown;
         }
 
-        static string HelpFor(Names names) => names == Names.ScreenTimelinesIsClosed ? ScreenTimelinesIsClosed : names == Names.NotOnAScreenYet ? NotOnAScreenYet : NoTimelineShown;
+        static string HelpFor(Names names) => names switch
+        {
+            Names.ScreenTimelinesIsClosed => ScreenTimelinesIsClosed,
+            Names.NotOnAScreenYet => NotOnAScreenYet,
+            Names.SeveralScreens => "Open the timeline from its screen’s Timeline or Other timelines button to pick a target.",
+            _ => NoTimelineShown,
+        };
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
             var names = WhatCanBeShown(property);
-            return names == Names.Shown ? EditorGUIUtility.singleLineHeight : TlUiDrawerHelp.HeightOfAFieldWithHelp(HelpFor(names), names != Names.NoTimelineShown);
+            return names == Names.Shown ? EditorGUIUtility.singleLineHeight : TlUiDrawerHelp.HeightOfAFieldWithHelp(HelpFor(names), names == Names.ScreenTimelinesIsClosed || names == Names.NotOnAScreenYet);
         }
 
         static void AddTheShownTimelineToTheScreen()
@@ -179,7 +194,7 @@ namespace TlUi.Editor
                 else if (names == Names.NotOnAScreenYet)
                     TlUiDrawerHelp.DrawHelpUnderTheField(position, NotOnAScreenYet, "Add this timeline to Screen Timelines", AddTheShownTimelineToTheScreen);
                 else
-                    TlUiDrawerHelp.DrawHelpUnderTheField(position, NoTimelineShown, null, null);
+                    TlUiDrawerHelp.DrawHelpUnderTheField(position, HelpFor(names), null, null);
                 return;
             }
             var pickByName = new GUIContent(label.text, "The element this clip changes: an element's Name in UI Builder.");
@@ -198,8 +213,12 @@ namespace TlUi.Editor
             foreach (var name in offered)
             {
                 var chosen = name;
-                menu.AddItem(new GUIContent(chosen), chosen == current, () => TlUiTargets.Assign(new[] { clip }, timelinesObject, chosen));
+                if (TlUiTimelines.TargetNameFits(chosen))
+                    menu.AddItem(new GUIContent(chosen.Replace('/', '∕')), chosen == current, () => TlUiTargets.Assign(new[] { clip }, timelinesObject, chosen));
+                else
+                    menu.AddDisabledItem(new GUIContent(chosen.Replace('/', '∕') + " (name too long)", TlUiTimelines.TargetNameTooLong));
             }
+            TlUiTargets.ExplainLongNames(menu, offered);
             menu.DropDown(button);
         }
     }
@@ -210,27 +229,29 @@ namespace TlUi.Editor
         const string ScreenTimelinesIsClosed = "Screen Timelines is closed, so element names can't be shown here.";
         const string NoScreenTimelines = "There is no Screen Timelines in the open scenes. Right-click the Hierarchy and pick Tl UI > Screen to make one.";
 
-        static string HelpWhenNoNames() => TlUiScreens.ClosedScreenTimelines().Count > 0 ? ScreenTimelinesIsClosed : NoScreenTimelines;
+        static string HelpWhenNoNames(TlUiPanel panel) => TlUiScreens.SubSceneFor(panel) != null ? ScreenTimelinesIsClosed
+            : TlUiScreens.HasSeveralTimelinesObjects() ? TlUiScreens.AssignScreenTimelines : NoScreenTimelines;
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
-            if (TlUiTargets.TimelinesObjectInOpenScenes() != null)
+            var panel = property.serializedObject.targetObject as TlUiPanel;
+            if (TlUiScreens.ForPanel(panel) != null)
                 return EditorGUIUtility.singleLineHeight;
-            var help = HelpWhenNoNames();
+            var help = HelpWhenNoNames(panel);
             return TlUiDrawerHelp.HeightOfAFieldWithHelp(help, help == ScreenTimelinesIsClosed);
         }
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
             var panel = property.serializedObject.targetObject as TlUiPanel;
-            var timelinesObject = TlUiTargets.TimelinesObjectInOpenScenes();
+            var timelinesObject = TlUiScreens.ForPanel(panel);
             var line = TlUiDrawerHelp.FieldLine(position);
             if (timelinesObject == null)
             {
-                var help = HelpWhenNoNames();
+                var help = HelpWhenNoNames(panel);
                 EditorGUI.IntSlider(line, property, 0, UiIds.HighestId, new GUIContent("Target Id", help));
                 if (help == ScreenTimelinesIsClosed)
-                    TlUiDrawerHelp.DrawHelpUnderTheField(position, help, "Open Screen Timelines", () => TlUiScreens.OpenEveryClosedScreenTimelines());
+                    TlUiDrawerHelp.DrawHelpUnderTheField(position, help, "Open Screen Timelines", () => TlUiScreens.ForPanel(panel, true));
                 else
                     TlUiDrawerHelp.DrawHelpUnderTheField(position, help, null, null);
                 return;
@@ -247,14 +268,52 @@ namespace TlUi.Editor
             foreach (var name in offered)
             {
                 var chosen = name;
-                menu.AddItem(new GUIContent(chosen), chosen == current, () =>
+                if (!TlUiTimelines.TargetNameFits(chosen))
+                {
+                    menu.AddDisabledItem(new GUIContent(chosen.Replace('/', '∕') + " (name too long)", TlUiTimelines.TargetNameTooLong));
+                    continue;
+                }
+                menu.AddItem(new GUIContent(chosen.Replace('/', '∕')), chosen == current, () =>
                 {
                     var id = TlUiTargets.IdForName(timelinesObject, chosen);
                     if (id >= 0)
                         writeId(id);
                 });
             }
+            TlUiTargets.ExplainLongNames(menu, offered);
             menu.DropDown(button);
+        }
+    }
+
+    [CustomPropertyDrawer(typeof(TlUiDropCodeAttribute))]
+    sealed class TlUiDropCodeDrawer : PropertyDrawer
+    {
+        const string ListViewHelp = "Cross-list drops need a VisualElement container. ListView supports reordering within its own list.";
+
+        static bool UsesListView(SerializedProperty property)
+        {
+            var panel = property.serializedObject.targetObject as TlUiPanel;
+            var layout = panel != null && panel.Panel != null ? panel.Panel.visualTreeAsset : null;
+            var target = TlUiDrawerHelp.Sibling(property, nameof(UiListBinding.TargetId));
+            if (layout == null || target == null || target.intValue < 0 || target.intValue > UiIds.HighestId)
+                return false;
+            var timelines = TlUiScreens.ForPanel(panel);
+            var names = timelines != null ? timelines.TargetNames : null;
+            var name = names != null && target.intValue < names.Count ? names[target.intValue] : null;
+            return panel.FirstAuthoredElementOf(layout.Instantiate(), TlUiTimelines.TargetNameFits(name) ? name : null, target.intValue) is ListView;
+        }
+
+        public override float GetPropertyHeight(SerializedProperty property, GUIContent label) => UsesListView(property)
+            ? TlUiDrawerHelp.HeightOfAFieldWithHelp(ListViewHelp, false)
+            : EditorGUIUtility.singleLineHeight;
+
+        public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
+        {
+            var listView = UsesListView(property);
+            using (new EditorGUI.DisabledScope(listView))
+                EditorGUI.PropertyField(TlUiDrawerHelp.FieldLine(position), property, label);
+            if (listView)
+                TlUiDrawerHelp.DrawHelpUnderTheField(position, ListViewHelp, null, null);
         }
     }
 
@@ -297,16 +356,21 @@ namespace TlUi.Editor
 
         public override float GetPropertyHeight(SerializedProperty property, GUIContent label)
         {
-            if (!UsesATimeline(property) || TlUiTargets.TimelinesObjectInOpenScenes() != null || TlUiScreens.ClosedScreenTimelines().Count == 0)
+            var panel = property.serializedObject.targetObject as TlUiPanel;
+            if (!UsesATimeline(property) || TlUiScreens.ForPanel(panel) != null || TlUiScreens.SubSceneFor(panel) == null)
                 return EditorGUIUtility.singleLineHeight;
             return TlUiDrawerHelp.HeightOfAFieldWithHelp(ScreenTimelinesIsClosed, true);
         }
 
         public override void OnGUI(Rect position, SerializedProperty property, GUIContent label)
         {
-            var timelinesObject = TlUiTargets.TimelinesObjectInOpenScenes();
+            var panel = property.serializedObject.targetObject as TlUiPanel;
+            var timelinesObject = TlUiScreens.ForPanel(panel);
             var line = TlUiDrawerHelp.FieldLine(position);
             var shownLabel = new GUIContent("Timeline", "Which timeline the Play, Stop, Pause, Resume and Restart actions use. The main timeline is the one on Screen Timelines; New timeline… makes another.");
+            var asset = TlUiDrawerHelp.Sibling(property, nameof(UiCommand.TimelineAsset));
+            var hasAsset = TlUiDrawerHelp.Sibling(property, nameof(UiCommand.HasTimelineAsset));
+            var usesAsset = hasAsset != null && hasAsset.boolValue;
             if (!UsesATimeline(property))
             {
                 using (new EditorGUI.DisabledScope(true))
@@ -315,19 +379,27 @@ namespace TlUi.Editor
             }
             if (timelinesObject == null)
             {
-                property.intValue = Mathf.Max(0, EditorGUI.IntField(line, new GUIContent("Timeline Slot", shownLabel.tooltip), property.intValue));
-                if (TlUiScreens.ClosedScreenTimelines().Count > 0)
-                    TlUiDrawerHelp.DrawHelpUnderTheField(position, ScreenTimelinesIsClosed, "Open Screen Timelines", () => TlUiScreens.OpenEveryClosedScreenTimelines());
+                if (usesAsset)
+                    using (new EditorGUI.DisabledScope(true))
+                        EditorGUI.PropertyField(line, asset, shownLabel);
+                else
+                    EditorGUI.PropertyField(line, property, new GUIContent("Timeline Slot", shownLabel.tooltip));
+                if (TlUiScreens.SubSceneFor(panel) != null)
+                    TlUiDrawerHelp.DrawHelpUnderTheField(position, ScreenTimelinesIsClosed, "Open Screen Timelines", () => TlUiScreens.ForPanel(panel, true));
                 return;
             }
             var slots = TlUiScreens.Slots(timelinesObject);
-            var current = LabelOfSlot(slots, property.intValue);
+            var shownSlot = usesAsset ? slots.IndexOf(asset.objectReferenceValue as TimelineAsset) : property.intValue;
+            if (usesAsset && asset.objectReferenceValue == null)
+                shownSlot = -1;
+            var current = LabelOfSlot(slots, shownSlot);
+            var missing = usesAsset ? "Choose a timeline this screen plays" : "Slot " + property.intValue + " (no timeline there: pick one)";
+            var currentLabel = !usesAsset && shownSlot > 0 && current != null ? current + " (numbered: pick to keep assignment)" : current;
             var button = EditorGUI.PrefixLabel(line, shownLabel);
-            if (!EditorGUI.DropdownButton(button, new GUIContent(current ?? "Slot " + property.intValue + " (no timeline there: pick one)"), FocusType.Keyboard))
+            if (!EditorGUI.DropdownButton(button, new GUIContent(currentLabel ?? missing), FocusType.Keyboard))
                 return;
-            var writeSlot = TlUiPanelLists.SlotWriterFor(property);
+            var writeTimeline = TimelineWriterFor(property);
             var suggested = SuggestedNameFor(property, timelinesObject);
-            var shownSlot = property.intValue;
             var menu = new GenericMenu();
             for (var slot = 0; slot < slots.Count; slot++)
             {
@@ -335,7 +407,7 @@ namespace TlUi.Editor
                 if (slotLabel == null)
                     continue;
                 var chosen = slot;
-                menu.AddItem(new GUIContent(slotLabel.Replace('/', '∕')), chosen == shownSlot, () => writeSlot(chosen));
+                menu.AddItem(new GUIContent(slotLabel.Replace('/', '∕')), usesAsset && chosen == shownSlot, () => writeTimeline(slots[chosen], chosen));
             }
             menu.AddSeparator("");
             menu.AddItem(new GUIContent("New timeline…"), false, () => PopupWindow.Show(button, new TlUiTypeANamePopup("Name of the new timeline", typed =>
@@ -343,12 +415,37 @@ namespace TlUi.Editor
                 var added = TlUiScreens.AddTimeline(timelinesObject, typed);
                 if (added < 0)
                     return;
-                writeSlot(added);
-                TlUiScreens.ShowInTheTimelineWindow(TlUiScreens.Slots(timelinesObject)[added]);
+                var timeline = TlUiScreens.Slots(timelinesObject)[added];
+                writeTimeline(timeline, added);
+                TlUiScreens.ShowInTheTimelineWindow(timeline, timelinesObject);
             }, suggested)));
             if (current != null)
-                menu.AddItem(new GUIContent("Open " + slots[shownSlot].name.Replace('/', '∕') + " in the Timeline window"), false, () => TlUiScreens.ShowInTheTimelineWindow(slots[shownSlot]));
+                menu.AddItem(new GUIContent("Open " + slots[shownSlot].name.Replace('/', '∕') + " in the Timeline window"), false, () => TlUiScreens.ShowInTheTimelineWindow(slots[shownSlot], timelinesObject));
             menu.DropDown(button);
+        }
+
+        static Action<TimelineAsset, int> TimelineWriterFor(SerializedProperty slot)
+        {
+            var panel = slot.serializedObject.targetObject;
+            var path = slot.propertyPath;
+            return (timeline, index) =>
+            {
+                if (panel == null)
+                    return;
+                var serialized = new SerializedObject(panel);
+                var property = serialized.FindProperty(path);
+                if (property == null)
+                    return;
+                property.intValue = index;
+                var asset = TlUiDrawerHelp.Sibling(property, nameof(UiCommand.TimelineAsset));
+                var hasAsset = TlUiDrawerHelp.Sibling(property, nameof(UiCommand.HasTimelineAsset));
+                if (asset != null && hasAsset != null)
+                {
+                    asset.objectReferenceValue = timeline;
+                    hasAsset.boolValue = true;
+                }
+                serialized.ApplyModifiedProperties();
+            };
         }
     }
 
@@ -359,7 +456,7 @@ namespace TlUi.Editor
         {
             var slot = property.FindPropertyRelative(nameof(UiClassRef.Slot));
             var writeSlot = TlUiPanelLists.SlotWriterFor(slot);
-            var panels = TlUiPanelLists.PanelsInOpenScenes();
+            var panels = TlUiPanelLists.PanelsForInspectedTimeline();
             var current = TlUiPanelLists.NameAtSlot(panels.Select(panel => (IList<string>)panel.ClassSlots), slot.intValue);
             var button = EditorGUI.PrefixLabel(position, new GUIContent(label.text, "The USS class this clip adds or removes. Its style lives in your USS file."));
             if (!EditorGUI.DropdownButton(button, new GUIContent(current ?? "Slot " + slot.intValue + " (no class name: pick or add one)"), FocusType.Keyboard))
@@ -399,7 +496,7 @@ namespace TlUi.Editor
         {
             var slot = property.FindPropertyRelative(nameof(UiTextRef.Slot));
             var writeSlot = TlUiPanelLists.SlotWriterFor(slot);
-            var panels = TlUiPanelLists.PanelsInOpenScenes();
+            var panels = TlUiPanelLists.PanelsForInspectedTimeline();
             var current = TlUiPanelLists.NameAtSlot(panels.Select(panel => (IList<string>)panel.TextSlots), slot.intValue);
             var button = EditorGUI.PrefixLabel(position, new GUIContent(label.text, "The text the target shows while this clip is on."));
             if (!EditorGUI.DropdownButton(button, new GUIContent(current != null ? Shortened(current) : "Slot " + slot.intValue + " (no text: pick or add one)"), FocusType.Keyboard))
@@ -434,7 +531,7 @@ namespace TlUi.Editor
         {
             var slot = property.FindPropertyRelative(nameof(UiTemplateRef.Slot));
             var writeSlot = TlUiPanelLists.SlotWriterFor(slot);
-            var panels = TlUiPanelLists.PanelsInOpenScenes();
+            var panels = TlUiPanelLists.PanelsForInspectedTimeline();
             string NameOfTemplateAt(int index) => TlUiPanelLists.NameAtSlot(panels.Select(panel => (IList<string>)panel.TemplateSlots.Select(template => template != null ? template.name : null).ToList()), index);
             var current = NameOfTemplateAt(slot.intValue);
             var button = EditorGUI.PrefixLabel(position, new GUIContent(label.text, "The UXML template put inside the target while this clip is on."));

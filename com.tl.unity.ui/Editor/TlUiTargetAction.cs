@@ -31,8 +31,12 @@ namespace TlUi.Editor
             foreach (var name in names)
             {
                 var chosen = name;
-                menu.AddItem(new GUIContent(chosen), chosen == current, () => TlUiTargets.Assign(picked, timelinesObject, chosen));
+                if (TlUiTimelines.TargetNameFits(chosen))
+                    menu.AddItem(new GUIContent(chosen.Replace('/', '∕')), chosen == current, () => TlUiTargets.Assign(picked, timelinesObject, chosen));
+                else
+                    menu.AddDisabledItem(new GUIContent(chosen.Replace('/', '∕') + " (name too long)", TlUiTimelines.TargetNameTooLong));
             }
+            TlUiTargets.ExplainLongNames(menu, names);
             menu.ShowAsContext();
             return true;
         }

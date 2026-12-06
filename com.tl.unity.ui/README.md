@@ -22,7 +22,7 @@ A fresh Unity 7 project (`7000.0.0a20` or newer) with exactly these lines compil
 
 ## Set up a screen
 
-**GameObject > Tl UI > Screen** (or right-click in the Hierarchy) does all four steps below. Save the scene first. You get:
+**GameObject > Tl UI > Screen** (or right-click in the Hierarchy) does all four steps below. Save the scene, choose an asset folder and click **Create Screen**. Undo removes the scene objects. The five files stay in the selected folder. **Show generated folder** in the Screen Inspector reveals them.
 - a starter screen with a Hello label, and a starter timeline whose **Fade hello** and **Move hello Y** clips play on Play;
 - `hello` as the first target name;
 - the timelines SubScene opened for editing, with its director bound in the Timeline window so scrubbing previews right away.
@@ -30,14 +30,14 @@ A fresh Unity 7 project (`7000.0.0a20` or newer) with exactly these lines compil
 To build it by hand:
 
 1. **The timeline object.** In a SubScene, make a GameObject with a **Playable Director** and add **Tl UI Timelines**. Its Playable is timeline slot 0; its **Also Plays** list holds slots 1 and up, which buttons can play.
-2. **The screen.** In the main scene, make a GameObject with a **Panel Renderer** (Unity 7's UI Toolkit component; UI Document is Legacy) holding your Panel Settings and UXML, and add **Tl UI Panel**.
+2. **The screen.** In the main scene, make a GameObject with a **Panel Renderer** (Unity 7's UI Toolkit component; UI Document is Legacy) holding your Panel Settings and UXML, and add **Tl UI Panel**. Assign the SubScene from step 1 to **Screen Timelines**.
 3. **Targets.** Clips target elements by **name**. Click a UI clip and pick its **Target** in the Inspector, or right-click clips in the Timeline window and pick **Tl UI Target…**: both list the element names in your screens' UXML. The name is added to **Tl UI Timelines > Target Names**, and the clip stores its position there.
-   - Names are baked into ECS as `FixedString64Bytes` (`UiTargetName` on the timeline object), so every Tl UI Panel in the world finds the same elements.
+   - Names are baked into ECS as `FixedString64Bytes` (`UiTargetName` on the timeline object). The name of an element used as a target can use up to 61 UTF-8 bytes.
    - To target by type or class instead, or from code, give an element an Id (0 to 63) another way: a **Target** component in UXML or UI Builder (see below), or a row in Tl UI Panel's **Targets** table with a selector. `#name` is one element, `.class` every element with that class, `Button` every button, and words combine (`.shop-card Button`).
-   - A new name takes the first Id that nothing in the open scenes uses by number: no Targets, Lists or Commands row, no UXML `TlTarget`, and no clip without a name. The positions it skips stay empty. Picking an existing name whose Id is also used by number logs a warning.
+   - A new name takes the first Id that nothing on the linked screens uses by number: no Targets, Lists or Commands row, no UXML `TlTarget`, and no clip without a name. The positions it skips stay empty. Picking an existing name whose Id is also used by number logs a warning.
 4. **Clips.** In the Timeline window, click **+**, pick a block under **UI** (Show, Hide, and so on), right-click the new track, and pick **Add Tl Clip**.
 
-**Preview while scrubbing.** With the director bound in the Timeline window, dragging the playhead previews every Tl UI Panel in the open scenes in Edit mode. Tl bakes the director and runs its real systems once per edit, recording the UI state for every tick, so scrubbing is a lookup and matches Play mode. Signals, focus and commands do not fire in preview. When preview ends, every element is back to what the UXML says.
+**Preview while scrubbing.** With the director bound in the Timeline window, dragging the playhead previews the panels linked to its Screen Timelines. Tl bakes the director and runs its real systems once per edit, recording the UI state for every tick, so scrubbing is a lookup and matches Play mode. Signals, focus and commands do not fire in preview. When preview ends, every element is back to what the UXML says.
 
 ## Blocks
 
@@ -61,10 +61,10 @@ Designer helpers, so setup is clicks:
 - The Inspector of a Screen (Tl UI Panel) and of Screen Timelines starts with an **Edit** bar:
   - **Layout** opens the UXML in UI Builder.
   - **Timeline** opens the Screen Timelines SubScene for editing and locks the Timeline window on the screen's timeline.
-  - **Other timelines** opens another timeline of the screen, or makes a **New timeline…**.
+  - **Other timelines** opens another timeline of the screen, or makes a **New timeline…**. Save Screen Timelines to keep the new assignment.
 - Double-clicking a `.playable` that a Screen Timelines plays opens it the same way. Every timeline a screen plays gets the Target name list.
 - Animate has a **Preset** dropdown (Fade in, Slide in, Pop, Shake, Type out…) that fills in every field and the clip's length. An untouched Animate clip's Ease is turned uphill, so From → To plays forwards.
-- Commands and Signals pick their **Timeline** by name; **New timeline…** creates one, adds it to Also Plays and picks it.
+- Commands and Signals pick their **Timeline** by asset. **New timeline…** creates one, adds it to Also Plays and picks it. Reselect a timeline on a numbered row to keep its assignment when the list changes. To preserve existing number-based bindings, including `TlPlay` in UXML, clear an **Also Plays** field to keep its empty slot.
 
 Rules when clips disagree: Hide beats Show, Disable beats Enable, Remove Class beats Add Class. With no clip on, a target is exactly what the UXML and USS made it. Clips with different Ids overlap freely; two clips that overlap on one track count only the first, so give overlapping work its own track.
 
@@ -181,7 +181,7 @@ A ScriptableObject works as the Data Source too, for settings and catalogs.
 
 ## Game moments
 
-Game code never calls the UI. When something happens that the UI should react to (level up, quest done, low health), a Burst system raises a signal code on any entity, the same event a Signal clip raises:
+Game code never calls the UI. A Burst system can raise the same event as a Signal clip for a level up, quest completion or low health. With multiple linked screens in a world, raise the signal on the intended screen’s timeline host:
 
 ```csharp
 SystemAPI.GetBuffer<TimelineEvent<UiSignal>>(gameEvents).Raise(LevelUpCode);
@@ -200,10 +200,10 @@ The **Lists** table shows rows in a target: a ListView (virtualized) or any cont
 - Submit chooses the selected row.
 - With a **Drag Code**, UI Toolkit's reordering drag (with its insertion line) sends the dragged row and the row it lands on. The ListView does not reorder the rows itself; your system does, and the rows follow.
 
-Container rows are focusable. With a **Drag Code** on their list, or a **Drop Code** on any list of the panel, they get Tl UI's row drag:
+Container rows are focusable. With a **Drag Code** on their list, or a **Drop Code** on a container list of the panel, they get Tl UI's row drag:
 - The row lifts after 6 px, and a ghost made from the same row template and data follows the pointer on top of the screen.
 - Dropped on another row of its own list, it sends **Drag Code**.
-- Dropped on another list, or on a row of another list, it sends that list's **Drop Code**: payload is the dragged row, target is the row it lands on (-1 for empty space), and `UiCommandInbox.FromList` says which list it came from.
+- Dropped on another container list, or on one of its rows, it sends that list's **Drop Code**: payload is the dragged row, target is the row it lands on (-1 for empty space), and `UiCommandInbox.FromList` says which list it came from.
 - USS classes while it runs:
   - `tl-drag-ghost`: the ghost. Style it by its own classes, because it sits at the top of the screen and not inside the list.
   - `tl-dragging`: the row left behind.

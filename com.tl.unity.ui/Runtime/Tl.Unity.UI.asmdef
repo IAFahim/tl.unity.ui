@@ -12,6 +12,7 @@
     "Unity.Entities.Hybrid",
     "Unity.InputSystem",
     "Unity.Mathematics",
+    "Unity.Scenes",
     "Unity.Timeline",
     "Unity.Transforms"
   ],
