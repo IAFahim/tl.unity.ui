@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Bumped `external/tl-kinds` to `tl` `6604e4aa`, the tl that `com.tl.unity` main builds with, so the .NET tests check the same tl as Unity (15/15).
+
 ## 0.3.0-preview.6
 
 ### Changed
