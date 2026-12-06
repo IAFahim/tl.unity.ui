@@ -651,7 +651,7 @@ namespace TlUi
             if (ScreenTimelines == null)
             {
                 _host = Entity.Null;
-                return _hostsQuery.TryGetSingletonEntity(out host);
+                return TrySingleHost(out host);
             }
             var entities = _boundWorld.EntityManager;
             if (_hostSubScene == ScreenTimelines && _host != Entity.Null && entities.Exists(_host) && entities.HasBuffer<UiTimelineSlot>(_host))
@@ -1129,13 +1129,23 @@ namespace TlUi
             _shownChannels = latest;
         }
 
+        bool TrySingleHost(out Entity host)
+        {
+            host = Entity.Null;
+            if (_hostsQuery.CalculateEntityCount() != 1)
+                return false;
+            using (var hosts = _hostsQuery.ToEntityArray(Allocator.Temp))
+                host = hosts[0];
+            return true;
+        }
+
         void DrainSignals(bool legacy, Entity screenHost)
         {
             if (_signalsQuery.IsEmptyIgnoreFilter)
                 return;
             _drainedCodes.Clear();
             var entityManager = _boundWorld.EntityManager;
-            var onlyScreenHost = !legacy && _hostsQuery.TryGetSingletonEntity(out var singleHost) && singleHost == screenHost;
+            var onlyScreenHost = !legacy && TrySingleHost(out var singleHost) && singleHost == screenHost;
             _signalsQuery.CompleteDependency();
             using (var hosts = _signalsQuery.ToEntityArray(Allocator.Temp))
             {
