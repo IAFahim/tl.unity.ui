@@ -123,6 +123,7 @@ namespace TlUi
         readonly List<Action> _unregisterCommands = new List<Action>();
         readonly List<(InputAction Action, Action<InputAction.CallbackContext> OnPerformed)> _hotkeys = new List<(InputAction, Action<InputAction.CallbackContext>)>();
         readonly List<UiFrameEvent> _frameEvents = new List<UiFrameEvent>(16);
+        readonly List<int> _pendingFocus = new List<int>(8);
         readonly List<EventRecipient> _eventRecipients = new List<EventRecipient>(4);
         readonly List<BindingInfo> _bindingScratch = new List<BindingInfo>();
         readonly List<ListState> _lists = new List<ListState>();
@@ -1194,6 +1195,7 @@ namespace TlUi
 
         void StopReceivingEvents()
         {
+            _pendingFocus.Clear();
             if (_eventDelivery == Entity.Null)
                 return;
             if (_boundWorld != null && _boundWorld.IsCreated)
@@ -1264,7 +1266,7 @@ namespace TlUi
             }
             foreach (var raised in _frameEvents)
                 if (raised.Focus && recipient.Accepts(raised.Source, true, false))
-                    panel.FirstElementOf(raised.Code)?.Focus();
+                    panel._pendingFocus.Add(raised.Code);
         }
 
         void LateUpdate()
@@ -1432,6 +1434,9 @@ namespace TlUi
                 ApplyChannels(ReadChannelsOfScreen(host));
             }
             UpdateLists();
+            foreach (var id in _pendingFocus)
+                FirstElementOf(id)?.Focus();
+            _pendingFocus.Clear();
             _applyEverything = false;
         }
     }
