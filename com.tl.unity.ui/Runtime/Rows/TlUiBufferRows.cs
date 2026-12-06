@@ -56,14 +56,12 @@ namespace TlUi
             var manager = _boundWorld.EntityManager;
             _ownerQuery.CompleteDependency();
             var owner = Target;
-            if (owner == Entity.Null)
+            if (owner == Entity.Null && !_ownerQuery.IsEmpty)
             {
-                if (_ownerQuery.IsEmptyIgnoreFilter)
-                    return;
                 using var owners = _ownerQuery.ToEntityArray(Allocator.Temp);
                 owner = owners[0];
             }
-            var has = manager.Exists(owner) && manager.HasBuffer<T>(owner);
+            var has = owner != Entity.Null && manager.Exists(owner) && manager.HasBuffer<T>(owner);
             var buffer = has ? manager.GetBuffer<T>(owner, true) : default;
             var length = has ? buffer.Length : 0;
             if (length != _rows.Count)

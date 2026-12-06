@@ -415,6 +415,156 @@ namespace TlUiPackage.Tests
         }
 
         [UnityTest]
+        public IEnumerator SignalsAndFocusSurviveTwoFixedTicksBeforeThePanelUpdates()
+        {
+            var button = new Button { name = "focus", text = "Focus" };
+            var codes = new List<int>();
+            yield return BuildScreen(panel =>
+            {
+                panel.Targets.Add(new UiTarget { Id = 1, Selector = "#focus" });
+                foreach (var code in new[] { 9, 10 })
+                {
+                    var reaction = new UiSignalReaction { Code = code, Do = UiCommandAction.InvokeEvent };
+                    reaction.OnSignal.AddListener(() => codes.Add(code));
+                    panel.Signals.Add(reaction);
+                }
+            }, root => root.Add(button));
+
+            var manager = _world.EntityManager;
+            manager.AddBuffer<Tl.Unity.Playback>(_host);
+            manager.AddBuffer<TimelineEvent<UiSignal>>(_host);
+            manager.AddBuffer<TimelineEvent<UiFocus>>(_host);
+            var fixedStepSystems = DefaultWorldInitialization.GetAllSystems(WorldSystemFilterFlags.Default)
+                .Where(type => type.Assembly == typeof(TlUiPanel).Assembly &&
+                    System.Attribute.GetCustomAttributes(type, typeof(UpdateInGroupAttribute))
+                        .Cast<UpdateInGroupAttribute>().Any(group => group.GroupType == typeof(FixedStepSimulationSystemGroup)))
+                .Select(type => _world.CreateSystem(type)).ToArray();
+
+            foreach (var system in fixedStepSystems)
+                system.Update(_world.Unmanaged);
+            manager.GetBuffer<TimelineEvent<UiSignal>>(_host).Raise(9);
+            manager.GetBuffer<TimelineEvent<UiFocus>>(_host).Add(new TimelineEvent<UiFocus>
+            {
+                Record = new EventRecord<UiFocus>(default, 0, 0, new UiFocus { Id = 1 })
+            });
+            foreach (var system in fixedStepSystems)
+                system.Update(_world.Unmanaged);
+            manager.GetBuffer<TimelineEvent<UiSignal>>(_host).Clear();
+            manager.GetBuffer<TimelineEvent<UiFocus>>(_host).Clear();
+            manager.GetBuffer<TimelineEvent<UiSignal>>(_host).Raise(10);
+
+            yield return null;
+            yield return null;
+            CollectionAssert.AreEqual(new[] { 9, 10 }, codes);
+            Assert.AreSame(button, button.focusController.focusedElement);
+        }
+
+        [UnityTest]
+        public IEnumerator APanelWithoutAMatchingSignalDoesNotConsumeItFromAnotherPanel()
+        {
+            var firstInvoked = 0;
+            yield return BuildScreen(panel =>
+            {
+                var shared = new UiSignalReaction { Code = 10 };
+                shared.OnSignal.AddListener(() => firstInvoked++);
+                panel.Signals.Add(shared);
+            }, root => { });
+            var second = new GameObject("Second screen");
+            try
+            {
+                second.SetActive(false);
+                var renderer = second.AddComponent<PanelRenderer>();
+                renderer.panelSettings = PanelSettingsWithEmptyTheme();
+                var panel = second.AddComponent<TlUiPanel>();
+                panel.Panel = renderer;
+                panel.Bind(_world);
+                var invoked = 0;
+                var reaction = new UiSignalReaction { Code = 9, Do = UiCommandAction.InvokeEvent };
+                reaction.OnSignal.AddListener(() => invoked++);
+                panel.Signals.Add(reaction);
+                var shared = new UiSignalReaction { Code = 10 };
+                shared.OnSignal.AddListener(() => invoked++);
+                panel.Signals.Add(shared);
+                second.SetActive(true);
+                yield return null;
+                yield return null;
+                Assert.IsNotNull(panel.Root);
+
+                var signals = _world.EntityManager.AddBuffer<TimelineEvent<UiSignal>>(_host);
+                signals.Raise(9);
+                signals.Raise(10);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(1, firstInvoked);
+                Assert.AreEqual(2, invoked);
+                Assert.AreEqual(0, _world.EntityManager.GetBuffer<TimelineEvent<UiSignal>>(_host).Length);
+            }
+            finally
+            {
+                Object.Destroy(second);
+            }
+        }
+
+        [Test]
+        public void ABufferListClearsWhenItsOnlyDefaultSourceDisappears()
+        {
+            using var world = new World("Buffer rows test");
+            var manager = world.EntityManager;
+            var source = manager.CreateEntity();
+            manager.AddBuffer<TestBufferRow>(source).Add(new TestBufferRow { Count = 4 });
+            var screen = new GameObject("Buffer rows");
+            try
+            {
+                var rows = screen.AddComponent<TestBufferRows>();
+                rows.Bind(world);
+                rows.RefreshRows();
+                Assert.AreEqual(1, rows.Items.Count);
+                var version = rows.CountVersion;
+                manager.DestroyEntity(source);
+
+                rows.RefreshRows();
+                Assert.AreEqual(0, rows.Items.Count);
+                Assert.AreEqual(version + 1, rows.CountVersion);
+                rows.RefreshRows();
+                Assert.AreEqual(version + 1, rows.CountVersion);
+            }
+            finally
+            {
+                Object.Destroy(screen);
+            }
+        }
+
+        struct SettingsFields
+        {
+            public int Volume;
+            public float Brightness;
+        }
+
+        struct NestedSettingsData
+        {
+            public SettingsFields Settings;
+            public int Other;
+        }
+
+        [Test]
+        public void TwoWayWriteBackKeepsTheGamesChangesToSiblingFields()
+        {
+            var prior = new NestedSettingsData { Settings = new SettingsFields { Volume = 10, Brightness = 50f }, Other = 1 };
+            var ui = prior;
+            ui.Settings.Volume = 20;
+            var game = prior;
+            game.Settings.Brightness = System.BitConverter.Int32BitsToSingle(unchecked((int)0x7FC01234));
+            game.Other = 2;
+
+            var merged = UiFields<NestedSettingsData>.TakeChangedFields(game, ui, prior);
+
+            Assert.AreEqual(20, merged.Settings.Volume);
+            Assert.AreEqual(0x7FC01234, System.BitConverter.SingleToInt32Bits(merged.Settings.Brightness));
+            Assert.AreEqual(2, merged.Other);
+            Assert.AreEqual(2, UiFields<NestedSettingsData>.Count);
+        }
+
+        [UnityTest]
         public IEnumerator ATwoWayBindingWritesAnEcsSingletonBackThroughTlUiData()
         {
             TestSettingsView view = null;

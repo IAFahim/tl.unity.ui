@@ -85,6 +85,33 @@ namespace TlUiPackage.Tests
             return binding;
         }
 
+        [UnityTest]
+        public IEnumerator ATriggerRetriesItsInitialEdgeWhenTheTimelineHostArrives()
+        {
+            var source = ScriptableObject.CreateInstance<UiTestSettings>();
+            var banner = new Label();
+            yield return BuildScreen(panel =>
+            {
+                panel.DataSource = source;
+                _world.EntityManager.DestroyEntity(_host);
+            }, root =>
+            {
+                banner.SetBinding("trigger", Bound(new TlTriggerBinding { Timeline = 0 }, nameof(UiTestSettings.Muted)));
+                root.Add(banner);
+            });
+
+            Assert.IsTrue(source.Muted);
+            var manager = _world.EntityManager;
+            _host = manager.CreateEntity();
+            manager.AddBuffer<UiTimelineSlot>(_host).Add(new UiTimelineSlot { Timeline = new TlTimeline { Asset = new TlAssetId(1, 2, 3, 4) } });
+            manager.AddBuffer<UiCommandInbox>(_host);
+            manager.AddBuffer<Tl.Unity.TimelineRequest>(_host);
+            yield return Frames(3);
+
+            CollectionAssert.AreEqual(new[] { RequestOp.Start }, Requests());
+            Object.Destroy(source);
+        }
+
         [TearDown]
         public void DestroyScreenAndWorld()
         {

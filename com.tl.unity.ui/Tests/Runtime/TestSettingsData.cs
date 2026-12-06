@@ -28,4 +28,14 @@ namespace TlUiPackage.Tests
     public sealed class TestHudView : TlUiEntityData<TestHudData>
     {
     }
+
+    public struct TestBufferRow : IBufferElementData
+    {
+        public int Count;
+    }
+
+    public sealed class TestBufferRows : TlUiBufferRows<TestBufferRow>
+    {
+        public void RefreshRows() => Update();
+    }
 }

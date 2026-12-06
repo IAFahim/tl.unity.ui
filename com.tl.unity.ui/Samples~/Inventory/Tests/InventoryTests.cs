@@ -190,6 +190,21 @@ namespace InventorySample.Tests
             var uiCodeAllocated = windowEnd.UiCodeAllocatedBytes;
             Debug.Log("Inventory allocation: UI code " + uiCodeAllocated + " B over " + windowEnd.MeasuredFrames + " frames while two nameplates move and lose health every frame");
             Assert.AreEqual(0L, uiCodeAllocated, "Bag Rows, Nameplate Views and Tl UI Panel allocate nothing while entities move");
+
+            var survivor = enemies[0];
+            var originalView = nameplates.ViewOf(survivor);
+            var originalContainer = uiPanel.FirstElementOf(nameplates.ContainerId);
+            var replacement = new VisualElement { name = originalContainer.name };
+            replacement.AddComponent(new TlTarget { Id = nameplates.ContainerId });
+            var parent = originalContainer.hierarchy.parent;
+            originalContainer.RemoveFromHierarchy();
+            parent.Add(replacement);
+            uiPanel.ResolveTargetsAgain();
+            yield return Frames(3);
+
+            Assert.AreSame(replacement, uiPanel.FirstElementOf(nameplates.ContainerId));
+            Assert.AreSame(originalView, nameplates.ViewOf(survivor));
+            Assert.AreSame(replacement, originalView.parent);
         }
     }
 }

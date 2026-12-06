@@ -99,11 +99,13 @@ namespace TlUi
                 return default;
             }
             var panel = TlUiPanel.Owning(context.targetElement);
-            if (panel == null)
+            if (panel == null || !panel.TryQueueTimeline(on ? WhenOn : WhenOff, Timeline))
+            {
+                MarkDirty();
                 return new BindingResult(BindingStatus.Pending);
+            }
             _known = true;
             _on = on;
-            panel.RequestTimeline(on ? WhenOn : WhenOff, Timeline);
             return default;
         }
     }

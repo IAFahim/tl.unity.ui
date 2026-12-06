@@ -78,7 +78,14 @@ namespace TlUi
                 _views.Add(new View());
             var view = _views[slot];
             if (view.Element != null)
+            {
+                if (view.Element.parent != container)
+                {
+                    container.Add(view.Element);
+                    view.ShownPosition = new Vector2(float.NaN, float.NaN);
+                }
                 return view;
+            }
             view.Element = ViewTemplate.Instantiate();
             if (!_warnedAboutTargets && TlUiPanel.HasTargetComponentUnder(view.Element))
             {
