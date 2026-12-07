@@ -23,6 +23,8 @@ namespace MenuSample.Tests
         Keyboard _keyboard;
 
         const float ScreenTimelineSeconds = 0.5f;
+        const double PanelWarmupSeconds = 1.0;
+        const int MinimumMeasuredPanelTicks = 120;
 
         static void Click(VisualElement button)
         {
@@ -36,6 +38,45 @@ namespace MenuSample.Tests
             var deadline = Time.realtimeSinceStartup + seconds;
             while (!condition() && Time.realtimeSinceStartup < deadline)
                 yield return null;
+        }
+
+        static IEnumerator AssertNoAllocationsAtRest()
+        {
+            Assert.IsTrue(UiToolkitTickProbe.Install(), "the probe finds UI Toolkit's panel update");
+            try
+            {
+                UiToolkitTickProbe.Reset();
+                UiToolkitTickProbe.Measuring = true;
+                var warmupUntil = Time.realtimeSinceStartupAsDouble + PanelWarmupSeconds;
+                while (Time.realtimeSinceStartupAsDouble < warmupUntil)
+                    yield return null;
+                var settledTick = UiToolkitTickProbe.Ticks + 2;
+                yield return Until(() => UiToolkitTickProbe.Ticks >= settledTick);
+                Assert.GreaterOrEqual(UiToolkitTickProbe.Ticks, settledTick, "the panel ticks after the UI Toolkit warm-up");
+                var warmupBytes = UiToolkitTickProbe.AllocatedBytes;
+                var warmupTicks = UiToolkitTickProbe.Ticks;
+                var largestWarmupTick = UiToolkitTickProbe.LargestTick;
+
+                UiToolkitTickProbe.Reset();
+                var measuredUntil = Time.fixedTime + 2f * ScreenTimelineSeconds;
+                var measureDeadline = Time.realtimeSinceStartupAsDouble + 30.0;
+                while ((UiToolkitTickProbe.Ticks < MinimumMeasuredPanelTicks || Time.fixedTime < measuredUntil)
+                    && Time.realtimeSinceStartupAsDouble < measureDeadline)
+                    yield return null;
+                UiToolkitTickProbe.Measuring = false;
+                var uiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
+                var largestTick = UiToolkitTickProbe.LargestTick;
+                var ticks = UiToolkitTickProbe.Ticks;
+                Debug.Log("Menu allocation: UI Toolkit panel update " + uiToolkitBytes + " B over " + ticks + " ticks (largest " + largestTick + " B), "
+                    + "warm-up " + warmupBytes + " B over " + warmupTicks + " ticks (largest " + largestWarmupTick + " B)");
+                Assert.GreaterOrEqual(ticks, MinimumMeasuredPanelTicks, "the probe measures enough UI Toolkit updates");
+                Assert.GreaterOrEqual(Time.fixedTime, measuredUntil, "the window spans two loops of the screen timeline");
+                Assert.AreEqual(0L, uiToolkitBytes, "the menu at rest allocates nothing in UI Toolkit's update");
+            }
+            finally
+            {
+                UiToolkitTickProbe.Uninstall();
+            }
         }
 
         [SetUp]
@@ -146,30 +187,15 @@ namespace MenuSample.Tests
             Assert.IsTrue(entityManager.GetComponentData<MenuSettings>(menu).Paused, "the P hotkey sends the pause code and the Burst system pauses");
             Assert.AreEqual(DisplayStyle.Flex, paused.resolvedStyle.display, "the Paused banner binds Paused through tl-visible");
 
-            Click(root.Q<Button>("play"));
             var started = root.Q("started");
-            yield return Until(() => started.resolvedStyle.display == DisplayStyle.Flex);
+            Assert.AreEqual(DisplayStyle.None, started.resolvedStyle.display);
+            Click(root.Q<Button>("play"));
+            yield return Until(() => started.resolvedStyle.display == DisplayStyle.Flex && started.layout.height > 0f);
             Assert.IsTrue(entityManager.GetComponentData<MenuSettings>(menu).Started, "Play sends the start code to the Burst system");
+            Assert.AreEqual(DisplayStyle.Flex, started.resolvedStyle.display, "the Game started banner binds Started through tl-visible");
+            Assert.Greater(started.layout.height, 0f, "UI Toolkit lays out the Game started banner");
 
-            Assert.IsTrue(UiToolkitTickProbe.Install());
-            UiToolkitTickProbe.Reset();
-            UiToolkitTickProbe.Measuring = true;
-            var measuredUntil = Time.fixedTime + 2f * ScreenTimelineSeconds;
-            var measuredFrames = 0;
-            var measureDeadline = Time.realtimeSinceStartup + 30f;
-            while (measuredFrames < 120 || (Time.fixedTime < measuredUntil && Time.realtimeSinceStartup < measureDeadline))
-            {
-                measuredFrames++;
-                yield return null;
-            }
-            UiToolkitTickProbe.Measuring = false;
-            var uiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
-            var largestTick = UiToolkitTickProbe.LargestTick;
-            var ticks = UiToolkitTickProbe.Ticks;
-            UiToolkitTickProbe.Uninstall();
-            Debug.Log("Menu allocation: UI Toolkit panel update " + uiToolkitBytes + " B over " + ticks + " ticks (largest " + largestTick + " B), " + measuredFrames + " frames and two loops of the screen timeline");
-            Assert.GreaterOrEqual(Time.fixedTime, measuredUntil, "the window spans two loops of the screen timeline");
-            Assert.AreEqual(0L, uiToolkitBytes, "the menu at rest allocates nothing in UI Toolkit's update");
+            yield return AssertNoAllocationsAtRest();
         }
     }
 }
