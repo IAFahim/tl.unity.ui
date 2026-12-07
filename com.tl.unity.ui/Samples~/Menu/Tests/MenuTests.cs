@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using MenuSample;
@@ -9,10 +10,13 @@ using Tl.Unity;
 using TlUi;
 using Unity.Entities;
 using UnityEditor;
+using UnityEditor.Profiling;
 using UnityEditor.SceneManagement;
+using UnityEditorInternal;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.Profiling;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
@@ -29,6 +33,200 @@ namespace MenuSample.Tests
         const double PanelWarmupSeconds = 1.0;
         const int MinimumMeasuredPanelTicks = 120;
 
+        sealed class PanelAllocationCapture
+        {
+            readonly System.Guid _captureId = System.Guid.NewGuid();
+            readonly List<(int Tick, int Frame, long Bytes)> _pending = new List<(int, int, long)>();
+            int _nextProfilerFrame;
+            bool _restoreSettings;
+            bool _wasEnabled;
+            bool _hadCallstacks;
+            string _unavailable;
+
+            public bool HasPendingFrames => _unavailable == null && _pending.Count != 0;
+
+            public void Start()
+            {
+                try
+                {
+                    _wasEnabled = ProfilerDriver.enabled;
+                    _hadCallstacks = Profiler.enableAllocationCallstacks;
+                    _restoreSettings = true;
+                    Profiler.enableAllocationCallstacks = true;
+                    if (!_wasEnabled)
+                        ProfilerDriver.enabled = true;
+                    if (!ProfilerDriver.enabled || !Profiler.enableAllocationCallstacks)
+                        _unavailable = "Unity did not enable recording with allocation call stacks.";
+                }
+                catch (System.Exception error)
+                {
+                    _unavailable = error.Message;
+                }
+                if (_unavailable != null)
+                    Stop();
+            }
+
+            public void Stop()
+            {
+                if (!_restoreSettings)
+                    return;
+                _restoreSettings = false;
+                try
+                {
+                    try
+                    {
+                        if (!_wasEnabled)
+                            ProfilerDriver.enabled = false;
+                    }
+                    finally
+                    {
+                        Profiler.enableAllocationCallstacks = _hadCallstacks;
+                    }
+                }
+                catch (System.Exception error)
+                {
+                    _unavailable ??= error.Message;
+                }
+            }
+
+            public void StampAllocatingTick(int tick, int frame, long bytes)
+            {
+                if (_unavailable != null)
+                    return;
+                try
+                {
+                    if (_pending.Count == 0)
+                        _nextProfilerFrame = ProfilerDriver.lastFrameIndex;
+                    _pending.Add((tick, frame, bytes));
+                    Profiler.EmitFrameMetaData(_captureId, tick, new[] { frame });
+                }
+                catch (System.Exception error)
+                {
+                    _unavailable = error.Message;
+                }
+            }
+
+            public void ReadAvailableFrames(StringBuilder report)
+            {
+                if (!HasPendingFrames)
+                    return;
+                try
+                {
+                    var last = ProfilerDriver.lastFrameIndex;
+                    var first = System.Math.Max(_nextProfilerFrame, ProfilerDriver.firstFrameIndex);
+                    for (var frame = first; frame >= 0 && frame <= last && _pending.Count != 0; frame++)
+                    {
+                        using var view = ProfilerDriver.GetRawFrameDataView(frame, 0);
+                        if (!view.valid)
+                            continue;
+                        for (var index = _pending.Count - 1; index >= 0; index--)
+                        {
+                            var (tick, engineFrame, bytes) = _pending[index];
+                            if (view.GetFrameMetaDataCount(_captureId, tick) == 0)
+                                continue;
+                            report.AppendLine().Append("Profiler frame ").Append(frame)
+                                .Append(" for panel tick ").Append(tick).Append(" (frame ").Append(engineFrame).Append(").");
+                            AppendAllocations(report, view, bytes);
+                            _pending.RemoveAt(index);
+                        }
+                    }
+                    _nextProfilerFrame = last;
+                }
+                catch (System.Exception error)
+                {
+                    _unavailable = error.Message;
+                }
+            }
+
+            public void AppendUnavailableFrames(StringBuilder report)
+            {
+                if (_unavailable != null)
+                    report.AppendLine().Append("Allocation profiling was unavailable or incomplete. ").Append(_unavailable);
+                foreach (var (tick, frame, _) in _pending)
+                    report.AppendLine().Append("Allocation profiling was unavailable for panel tick ").Append(tick)
+                        .Append(" (frame ").Append(frame).Append("). Unity did not return its tagged profiler frame.");
+            }
+
+            static int FindPanelUpdate(RawFrameDataView view)
+            {
+                var panel = view.GetMarkerId("PreLateUpdate.UIElementsUpdatePanels");
+                var panelPath = view.GetMarkerId("PreLateUpdate/UIElementsUpdatePanels");
+                var update = view.GetMarkerId("UIElementsUpdatePanels");
+                for (var sample = 0; sample < view.sampleCount; sample++)
+                {
+                    var marker = view.GetSampleMarkerId(sample);
+                    if (marker != FrameDataView.invalidMarkerId && (marker == panel || marker == panelPath || marker == update))
+                        return sample;
+                }
+                return -1;
+            }
+
+            static void AppendAllocations(StringBuilder report, RawFrameDataView view, long measuredBytes)
+            {
+                var panelStart = FindPanelUpdate(view);
+                if (panelStart >= 0)
+                {
+                    var (count, bytes) = AppendSamples(report, view, panelStart);
+                    if (count != 0)
+                    {
+                        if (bytes != measuredBytes)
+                            report.AppendLine().Append("Panel GC.Alloc samples total ").Append(bytes)
+                                .Append(" B. The panel counter measured ").Append(measuredBytes).Append(" B.");
+                        return;
+                    }
+                }
+                report.AppendLine().Append("No GC.Alloc samples attributed to the panel marker. Showing the entire main-thread frame.");
+                if (AppendSamples(report, view, -1).Count == 0)
+                    report.AppendLine().Append("Allocation profiling was unavailable for this tick. No GC.Alloc samples were recorded.");
+            }
+
+            static (int Count, long Bytes) AppendSamples(StringBuilder report, RawFrameDataView view, int panelStart)
+            {
+                var alloc = view.GetMarkerId("GC.Alloc");
+                if (alloc == FrameDataView.invalidMarkerId)
+                    return default;
+                var lastSample = panelStart < 0 ? view.sampleCount - 1 : panelStart + view.GetSampleChildrenCountRecursive(panelStart);
+                var parents = new List<(int Sample, int End)>();
+                var callstack = new List<ulong>();
+                var count = 0;
+                var totalBytes = 0L;
+                for (var sample = 0; sample <= lastSample; sample++)
+                {
+                    while (parents.Count != 0 && parents[parents.Count - 1].End < sample)
+                        parents.RemoveAt(parents.Count - 1);
+                    if (sample > panelStart && view.GetSampleMarkerId(sample) == alloc)
+                    {
+                        count++;
+                        report.AppendLine().Append("  ");
+                        foreach (var parent in parents)
+                            report.Append(view.GetSampleName(parent.Sample)).Append(" > ");
+                        report.Append(view.GetSampleName(sample));
+                        if (view.GetSampleMetadataCount(sample) != 0)
+                        {
+                            var bytes = view.GetSampleMetadataAsLong(sample, 0);
+                            totalBytes += bytes;
+                            report.Append(" (").Append(bytes).Append(" B)");
+                        }
+                        callstack.Clear();
+                        view.GetSampleCallstack(sample, callstack);
+                        if (callstack.Count == 0)
+                            report.AppendLine().Append("    Allocation call stack unavailable.");
+                        foreach (var address in callstack)
+                        {
+                            var method = view.ResolveMethodInfo(address);
+                            report.AppendLine().Append("    ").Append(method.methodName).Append(" [0x").Append(address.ToString("x")).Append(']');
+                            if (!string.IsNullOrEmpty(method.sourceFileName))
+                                report.Append(" at ").Append(method.sourceFileName).Append(':').Append(method.sourceFileLine);
+                        }
+                    }
+                    var descendants = view.GetSampleChildrenCountRecursive(sample);
+                    if (descendants != 0)
+                        parents.Add((sample, sample + descendants));
+                }
+                return (count, totalBytes);
+            }
+        }
+
         static void Click(VisualElement button)
         {
             using var click = ClickEvent.GetPooled();
@@ -43,10 +241,24 @@ namespace MenuSample.Tests
                 yield return null;
         }
 
-        static unsafe int ReadScreenTimelineTick(EntityManager entities, Entity screenHost)
+        static int FindActivePlayback(EntityManager entities, Entity screenHost, ushort timeline)
         {
-            var playback = default(global::Tl.Playback);
-            return TimelineTicks.Read(entities, screenHost, &playback, 1) == 1 && playback.Timeline != 0 ? playback.Tick : -1;
+            var playbacks = entities.GetBuffer<Tl.Unity.Playback>(screenHost, true);
+            const PlaybackFlags inactive = PlaybackFlags.Stopping | PlaybackFlags.Paused | PlaybackFlags.Ended | PlaybackFlags.StartPending;
+            for (var slot = 0; slot < playbacks.Length; slot++)
+            {
+                var playback = playbacks[slot];
+                if (playback.Timeline == timeline && (playback.Flags & inactive) == 0)
+                    return slot;
+            }
+            return -1;
+        }
+
+        static unsafe int ReadTimelineTick(EntityManager entities, Entity screenHost, int slot)
+        {
+            var playbacks = stackalloc global::Tl.Playback[KindSlots.MaxSlots];
+            TimelineTicks.Read(entities, screenHost, playbacks, KindSlots.MaxSlots);
+            return playbacks[slot].Tick;
         }
 
         static void AppendVisibleText(StringBuilder report, VisualElement element)
@@ -63,36 +275,43 @@ namespace MenuSample.Tests
                 AppendVisibleText(report, element.hierarchy[child]);
         }
 
-        static IEnumerator AssertNoAllocationsAtRest(VisualElement root, EntityManager entities)
+        static IEnumerator AssertNoAllocationsAtRest(VisualElement root, VisualElement mainScreen, EntityManager entities, MenuView menuView)
         {
             using var screens = entities.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>(), ComponentType.ReadOnly<Tl.Unity.Playback>());
             var screenHost = screens.GetSingletonEntity();
+            var mainTimeline = entities.GetBuffer<TlTimelineSet>(screenHost, true)[0].Id;
+            Assert.AreNotEqual(0, mainTimeline, "the Main Screen timeline is registered");
             var ticksPerSecond = (double)TlBaking.TicksPerSecond;
             var report = new StringBuilder();
-            var timelineTick = -1;
-            var timelineLoop = 0;
-            var lastFixedTime = double.NaN;
+            var capture = new PanelAllocationCapture();
+            var ticksWithoutPlayback = 0;
+            var ticksWithMainScreenHidden = 0;
+            var initialMenuVersion = 0L;
 
             void RecordTick(int panelTick, long bytes)
             {
-                var fixedTime = Time.fixedTimeAsDouble;
-                if (fixedTime != lastFixedTime)
-                {
-                    var currentTick = ReadScreenTimelineTick(entities, screenHost);
-                    if (currentTick >= 0 && currentTick < timelineTick)
-                        timelineLoop++;
-                    timelineTick = currentTick;
-                    lastFixedTime = fixedTime;
-                }
+                var playbackSlot = FindActivePlayback(entities, screenHost, mainTimeline);
+                if (playbackSlot < 0 && ++ticksWithoutPlayback == 1)
+                    report.AppendLine().Append("First panel tick without Main Screen playback: ").Append(panelTick)
+                        .Append(" (frame ").Append(Time.frameCount).Append(").");
+                if (mainScreen.resolvedStyle.display != DisplayStyle.Flex && ++ticksWithMainScreenHidden == 1)
+                    report.AppendLine().Append("First panel tick with Main Screen hidden: ").Append(panelTick)
+                        .Append(" (frame ").Append(Time.frameCount).Append(").");
                 if (bytes == 0)
                     return;
-                report.AppendLine().Append("Panel tick ").Append(panelTick).Append(" (frame ").Append(Time.frameCount)
-                    .Append(") allocated ").Append(bytes).Append(" B. Main Screen timeline ");
-                if (timelineTick >= 0)
-                    report.Append("tick ").Append(timelineTick).Append(" (").Append(timelineTick / ticksPerSecond)
-                        .Append(" s), loop ").Append(timelineLoop).Append(" since measurement began.");
+                var frame = Time.frameCount;
+                capture.StampAllocatingTick(panelTick, frame, bytes);
+                report.AppendLine().Append("Panel tick ").Append(panelTick).Append(" (frame ").Append(frame)
+                    .Append(", fixed time ").Append(Time.fixedTimeAsDouble).Append(") allocated ").Append(bytes).Append(" B. Main Screen timeline ");
+                if (playbackSlot >= 0)
+                {
+                    var timelineTick = ReadTimelineTick(entities, screenHost, playbackSlot);
+                    report.Append("slot ").Append(playbackSlot).Append(", tick ").Append(timelineTick).Append(" (").Append(timelineTick / ticksPerSecond)
+                        .Append(" s).");
+                }
                 else
                     report.Append("has no active playback.");
+                report.Append(" Menu View version ").Append(menuView.Version).Append(" (at start ").Append(initialMenuVersion).Append(").");
                 report.Append(" Visible text:");
                 AppendVisibleText(report, root);
             }
@@ -113,15 +332,20 @@ namespace MenuSample.Tests
                 var largestWarmupTick = UiToolkitTickProbe.LargestTick;
 
                 UiToolkitTickProbe.Reset();
-                lastFixedTime = Time.fixedTimeAsDouble;
-                timelineTick = ReadScreenTimelineTick(entities, screenHost);
+                var activeAtStart = FindActivePlayback(entities, screenHost, mainTimeline) >= 0;
+                initialMenuVersion = menuView.Version;
                 UiToolkitTickProbe.TickMeasured += RecordTick;
                 var measuredUntil = Time.fixedTime + 2f * ScreenTimelineSeconds;
                 var measureDeadline = Time.realtimeSinceStartupAsDouble + 30.0;
+                capture.Start();
                 while ((UiToolkitTickProbe.Ticks < MinimumMeasuredPanelTicks || Time.fixedTime < measuredUntil)
                     && Time.realtimeSinceStartupAsDouble < measureDeadline)
+                {
                     yield return null;
+                    capture.ReadAvailableFrames(report);
+                }
                 UiToolkitTickProbe.Measuring = false;
+                capture.Stop();
                 var uiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
                 var largestTick = UiToolkitTickProbe.LargestTick;
                 var ticks = UiToolkitTickProbe.Ticks;
@@ -129,10 +353,23 @@ namespace MenuSample.Tests
                     + "warm-up " + warmupBytes + " B over " + warmupTicks + " ticks (largest " + largestWarmupTick + " B)");
                 Assert.GreaterOrEqual(ticks, MinimumMeasuredPanelTicks, "the probe measures enough UI Toolkit updates");
                 Assert.GreaterOrEqual(Time.fixedTime, measuredUntil, "the window spans two loops of the screen timeline");
+                if (uiToolkitBytes != 0)
+                {
+                    if (capture.HasPendingFrames)
+                    {
+                        yield return null;
+                        capture.ReadAvailableFrames(report);
+                    }
+                    capture.AppendUnavailableFrames(report);
+                }
                 Assert.AreEqual(0L, uiToolkitBytes, "the menu at rest allocates nothing in UI Toolkit's update" + report);
+                Assert.IsTrue(activeAtStart, "Main Screen playback is active when measurement starts");
+                Assert.AreEqual(0, ticksWithoutPlayback, "Main Screen playback stays active throughout measurement" + report);
+                Assert.AreEqual(0, ticksWithMainScreenHidden, "Main Screen remains visible throughout measurement" + report);
             }
             finally
             {
+                capture.Stop();
                 UiToolkitTickProbe.TickMeasured -= RecordTick;
                 UiToolkitTickProbe.Uninstall();
             }
@@ -172,6 +409,7 @@ namespace MenuSample.Tests
             InputSystem.Update();
             InputSystem.QueueStateEvent(_keyboard, new KeyboardState());
             InputSystem.Update();
+            Assert.IsFalse(_keyboard[key].isPressed, "the simulated key-up releases the hotkey");
         }
 
         [UnityTest]
@@ -264,7 +502,7 @@ namespace MenuSample.Tests
             Assert.AreEqual(DisplayStyle.Flex, started.resolvedStyle.display, "the Game started banner binds Started through tl-visible");
             Assert.IsTrue(startedLaidOut, "UI Toolkit lays out the Game started banner after Play");
 
-            yield return AssertNoAllocationsAtRest(root, entityManager);
+            yield return AssertNoAllocationsAtRest(root, mainScreen, entityManager, menuView);
         }
     }
 }
