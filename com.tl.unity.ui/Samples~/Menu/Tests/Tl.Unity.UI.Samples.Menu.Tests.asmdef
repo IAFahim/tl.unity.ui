@@ -19,5 +19,6 @@
   "defineConstraints": [
     "UNITY_INCLUDE_TESTS"
   ],
+  "allowUnsafeCode": true,
   "autoReferenced": false
 }

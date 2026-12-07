@@ -314,3 +314,5 @@ Not checked yet on `0.3.0-preview.6`:
 - **Menu**: screen flow with no screen C#. Two screens are looping Tl timelines on one channel, so buttons swap them. Settings bind TwoWay to an ECS singleton; Cancel goes back; a hotkey pauses.
 
 Import a sample, run **Tl UI > Samples > Build Basics** (or **Build Hud**, **Build Inventory**, **Build Cards**, **Build Menu**), open the built scene and press Play.
+
+Reimport the sample when testing a different package checkout. Unity runs the imported scripts under `Assets/Samples`, so updating a `file:` package leaves the previous test copy in place until you reimport it.

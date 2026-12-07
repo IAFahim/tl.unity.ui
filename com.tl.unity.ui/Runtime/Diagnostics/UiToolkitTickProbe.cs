@@ -27,6 +27,8 @@ namespace TlUi
         public static int Ticks;
         public static long LargestTick;
 
+        public static event Action<int, long> TickMeasured;
+
         public static void Reset()
         {
             AllocatedBytes = 0;
@@ -112,6 +114,7 @@ namespace TlUi
             if (tick > LargestTick)
                 LargestTick = tick;
             Ticks++;
+            TickMeasured?.Invoke(Ticks, tick);
         }
     }
 }

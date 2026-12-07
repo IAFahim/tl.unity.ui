@@ -1,8 +1,11 @@
 #if UNITY_EDITOR
 using System.Collections;
 using System.Linq;
+using System.Text;
 using MenuSample;
 using NUnit.Framework;
+using Tl;
+using Tl.Unity;
 using TlUi;
 using Unity.Entities;
 using UnityEditor;
@@ -40,8 +43,60 @@ namespace MenuSample.Tests
                 yield return null;
         }
 
-        static IEnumerator AssertNoAllocationsAtRest()
+        static unsafe int ReadScreenTimelineTick(EntityManager entities, Entity screenHost)
         {
+            var playback = default(global::Tl.Playback);
+            return TimelineTicks.Read(entities, screenHost, &playback, 1) == 1 && playback.Timeline != 0 ? playback.Tick : -1;
+        }
+
+        static void AppendVisibleText(StringBuilder report, VisualElement element)
+        {
+            if (element.resolvedStyle.display == DisplayStyle.None)
+                return;
+            if (element is TextElement textElement && textElement.visible)
+            {
+                var text = textElement.text;
+                if (!string.IsNullOrEmpty(text))
+                    report.Append(" [").Append(textElement.name).Append("] \"").Append(text).Append('"');
+            }
+            for (var child = 0; child < element.hierarchy.childCount; child++)
+                AppendVisibleText(report, element.hierarchy[child]);
+        }
+
+        static IEnumerator AssertNoAllocationsAtRest(VisualElement root, EntityManager entities)
+        {
+            using var screens = entities.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>(), ComponentType.ReadOnly<Tl.Unity.Playback>());
+            var screenHost = screens.GetSingletonEntity();
+            var ticksPerSecond = (double)TlBaking.TicksPerSecond;
+            var report = new StringBuilder();
+            var timelineTick = -1;
+            var timelineLoop = 0;
+            var lastFixedTime = double.NaN;
+
+            void RecordTick(int panelTick, long bytes)
+            {
+                var fixedTime = Time.fixedTimeAsDouble;
+                if (fixedTime != lastFixedTime)
+                {
+                    var currentTick = ReadScreenTimelineTick(entities, screenHost);
+                    if (currentTick >= 0 && currentTick < timelineTick)
+                        timelineLoop++;
+                    timelineTick = currentTick;
+                    lastFixedTime = fixedTime;
+                }
+                if (bytes == 0)
+                    return;
+                report.AppendLine().Append("Panel tick ").Append(panelTick).Append(" (frame ").Append(Time.frameCount)
+                    .Append(") allocated ").Append(bytes).Append(" B. Main Screen timeline ");
+                if (timelineTick >= 0)
+                    report.Append("tick ").Append(timelineTick).Append(" (").Append(timelineTick / ticksPerSecond)
+                        .Append(" s), loop ").Append(timelineLoop).Append(" since measurement began.");
+                else
+                    report.Append("has no active playback.");
+                report.Append(" Visible text:");
+                AppendVisibleText(report, root);
+            }
+
             Assert.IsTrue(UiToolkitTickProbe.Install(), "the probe finds UI Toolkit's panel update");
             try
             {
@@ -58,6 +113,9 @@ namespace MenuSample.Tests
                 var largestWarmupTick = UiToolkitTickProbe.LargestTick;
 
                 UiToolkitTickProbe.Reset();
+                lastFixedTime = Time.fixedTimeAsDouble;
+                timelineTick = ReadScreenTimelineTick(entities, screenHost);
+                UiToolkitTickProbe.TickMeasured += RecordTick;
                 var measuredUntil = Time.fixedTime + 2f * ScreenTimelineSeconds;
                 var measureDeadline = Time.realtimeSinceStartupAsDouble + 30.0;
                 while ((UiToolkitTickProbe.Ticks < MinimumMeasuredPanelTicks || Time.fixedTime < measuredUntil)
@@ -71,10 +129,11 @@ namespace MenuSample.Tests
                     + "warm-up " + warmupBytes + " B over " + warmupTicks + " ticks (largest " + largestWarmupTick + " B)");
                 Assert.GreaterOrEqual(ticks, MinimumMeasuredPanelTicks, "the probe measures enough UI Toolkit updates");
                 Assert.GreaterOrEqual(Time.fixedTime, measuredUntil, "the window spans two loops of the screen timeline");
-                Assert.AreEqual(0L, uiToolkitBytes, "the menu at rest allocates nothing in UI Toolkit's update");
+                Assert.AreEqual(0L, uiToolkitBytes, "the menu at rest allocates nothing in UI Toolkit's update" + report);
             }
             finally
             {
+                UiToolkitTickProbe.TickMeasured -= RecordTick;
                 UiToolkitTickProbe.Uninstall();
             }
         }
@@ -189,13 +248,23 @@ namespace MenuSample.Tests
 
             var started = root.Q("started");
             Assert.AreEqual(DisplayStyle.None, started.resolvedStyle.display);
-            Click(root.Q<Button>("play"));
-            yield return Until(() => started.resolvedStyle.display == DisplayStyle.Flex && started.layout.height > 0f);
+            var startedLaidOut = false;
+            EventCallback<GeometryChangedEvent> onStartedLayout = layout => startedLaidOut = layout.newRect.height > 0f;
+            started.RegisterCallback(onStartedLayout);
+            try
+            {
+                Click(root.Q<Button>("play"));
+                yield return Until(() => startedLaidOut);
+            }
+            finally
+            {
+                started.UnregisterCallback(onStartedLayout);
+            }
             Assert.IsTrue(entityManager.GetComponentData<MenuSettings>(menu).Started, "Play sends the start code to the Burst system");
             Assert.AreEqual(DisplayStyle.Flex, started.resolvedStyle.display, "the Game started banner binds Started through tl-visible");
-            Assert.Greater(started.layout.height, 0f, "UI Toolkit lays out the Game started banner");
+            Assert.IsTrue(startedLaidOut, "UI Toolkit lays out the Game started banner after Play");
 
-            yield return AssertNoAllocationsAtRest();
+            yield return AssertNoAllocationsAtRest(root, entityManager);
         }
     }
 }
