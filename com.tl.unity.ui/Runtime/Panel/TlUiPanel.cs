@@ -473,7 +473,7 @@ namespace TlUi
             {
                 AuthoredEnabled = element.enabledSelf,
                 AuthoredText = element is TextElement text ? text.text : null,
-                AuthoredValue = element is INotifyValueChanged<float> valued ? valued.value : 0f,
+                AuthoredValue = element is INotifyValueChanged<float> valued ? valued.value : element is INotifyValueChanged<int> whole ? whole.value : 0f,
             };
             for (var slot = 0; slot < ClassSlots.Count && slot < UiIds.SlotCount; slot++)
                 if (!string.IsNullOrEmpty(ClassSlots[slot]) && element.ClassListContains(ClassSlots[slot]))
@@ -562,8 +562,12 @@ namespace TlUi
                 if (!ReferenceEquals(textElement.text, text))
                     textElement.text = text;
             }
-            if (element is INotifyValueChanged<float> valued && (look.Has(UiProperty.Value) != shown.Has(UiProperty.Value) || look.Value != shown.Value))
-                valued.SetValueWithoutNotify(look.Has(UiProperty.Value) ? look.Value : state.AuthoredValue);
+            var valueChanged = look.Has(UiProperty.Value) != shown.Has(UiProperty.Value) || look.Value != shown.Value;
+            var shownValue = look.Has(UiProperty.Value) ? look.Value : state.AuthoredValue;
+            if (valueChanged && element is INotifyValueChanged<float> valued)
+                valued.SetValueWithoutNotify(shownValue);
+            else if (valueChanged && element is INotifyValueChanged<int> wholeValued)
+                wholeValued.SetValueWithoutNotify(Mathf.RoundToInt(shownValue));
             state.ShownChannels = look;
         }
 
