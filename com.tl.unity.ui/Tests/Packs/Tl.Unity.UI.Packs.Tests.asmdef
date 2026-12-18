@@ -1,0 +1,41 @@
+{
+  "name": "Tl.Unity.UI.Packs.Tests",
+  "rootNamespace": "TlUiPackage.Tests.Packs",
+  "references": [
+    "Tl.Core",
+    "Tl.Ui",
+    "Tl.Unity",
+    "Tl.Unity.UI",
+    "Tl.Unity.UI.Pack.Stats",
+    "Tl.Unity.UI.Pack.Inventory",
+    "Tl.Pack.Stats",
+    "Tl.Pack.Inventory",
+    "Unity.Collections",
+    "Unity.Entities",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "TL_PACK_STATS",
+    "TL_PACK_INVENTORY"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.tl.pack.stats",
+      "expression": "0.0.0",
+      "define": "TL_PACK_STATS"
+    },
+    {
+      "name": "com.tl.pack.inventory",
+      "expression": "0.0.0",
+      "define": "TL_PACK_INVENTORY"
+    }
+  ],
+  "noEngineReferences": false
+}

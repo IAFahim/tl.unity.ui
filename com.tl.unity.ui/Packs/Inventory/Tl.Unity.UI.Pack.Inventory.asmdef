@@ -1,0 +1,26 @@
+{
+  "name": "Tl.Unity.UI.Pack.Inventory",
+  "rootNamespace": "TlUi.Packs",
+  "references": [
+    "Tl.Core",
+    "Tl.Ui",
+    "Tl.Unity",
+    "Tl.Unity.UI",
+    "Tl.Pack.Inventory",
+    "Unity.Collections",
+    "Unity.Entities"
+  ],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "defineConstraints": [
+    "TL_PACK_INVENTORY"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.tl.pack.inventory",
+      "expression": "0.0.0",
+      "define": "TL_PACK_INVENTORY"
+    }
+  ],
+  "noEngineReferences": false
+}

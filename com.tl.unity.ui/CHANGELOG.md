@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Tl UI Stats View** and **Tl UI Bag View**: ready data sources for the Tl Stats and Inventory packs, so a screen shows health, attack and item counts with no code. They compile only when `com.tl.pack.stats` or `com.tl.pack.inventory` is installed. **Show First Found** picks the first entity with the pack's values when no script sets Target (Studio audit 2026-12-18, gap 24). New tests: `Tl.Unity.UI.Packs.Tests`.
+- `TlUiEntityReadout<TShown>`: the base of Tl UI Entity Data. A subclass reads any shown struct from an entity, and can pick its own Target.
 - `TlUiEntityData<T>`: one entity's component as a read-only data source, for a panel or for one element of it (#1).
 - `TlUiBufferRows<T>.Target`: show one entity's buffer, such as the local player's backpack.
 - Hud sample: a hand (Hand View with Target) and a backpack (Backpack Rows with Target) with a Swap button, and `data-source-type` on the hand section and the row template.

@@ -237,6 +237,15 @@ To let UI Builder list the fields while you design, set `data-source-type` on th
 
 UI Builder uses it only as a hint; at run time the script's data source wins. Do the same on a row template's root with the buffer element type. The Hud sample shows a hand and a backpack this way.
 
+**Ready views for the Tl packs.** When the project has `com.tl.pack.stats` or `com.tl.pack.inventory`, two views show those packs with no code. Add one to the screen (**Add Component > Tl UI**), then drag it into the Tl UI Panel's **Data Source**, or set its **Panel** and **Container Id** to fill one element.
+
+| View | Shows | Names to bind |
+|---|---|---|
+| Tl UI Stats View | the Health and Attack of an entity with Tl Stats (`Tl > Stats`) | `Health`, `MaxHealth`, `HealthFraction` (0 to 1, for a ProgressBar with High Value 1), `Attack` (base plus Buff bonus), `AttackBase`, `AttackBonus` |
+| Tl UI Bag View | the item counts of an entity with a Tl Bag (`Tl > Bag`) | `Wood`, `Stone`, `Plank`, `Potion`, `Sword`, `Coin`, `Key`, `Gem` |
+
+**Show First Found** (on by default) shows the first entity that has the values when no script sets **Target**, and picks again when that entity is gone, so a one-player screen needs nothing else. Turn it off when game code sets **Target**, for example one view per player. The values are read only, like Tl UI Entity Data: the packs' timeline clips change them. For UI Builder, `data-source-type` is `TlUi.Packs.TlUiStats, Tl.Unity.UI.Pack.Stats` or `TlUi.Packs.TlUiBag, Tl.Unity.UI.Pack.Inventory`.
+
 **Tl UI Entity Views** gives every entity with an unmanaged component a view from a UXML template inside a container target, placed over the entity on screen each frame and bound to that entity's component: nameplates, health bars, markers. Views of destroyed entities are hidden and reused.
 
 ```csharp
