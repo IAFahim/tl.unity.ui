@@ -92,6 +92,15 @@ public sealed class UiRulesTests
     }
 
     [Fact]
+    public void RevealedLengthOfANotANumberRevealIsNothingSoTheTextPrefixIndexStaysInRange()
+    {
+        Assert.Equal(0, UiRules.RevealedLength(10, float.NaN));
+        Assert.Equal(0, UiRules.RevealedLength(0, float.NaN));
+        Assert.Equal(10, UiRules.RevealedLength(10, float.PositiveInfinity));
+        Assert.Equal(0, UiRules.RevealedLength(10, float.NegativeInfinity));
+    }
+
+    [Fact]
     public void SelectorsParseIntoStepsThatMatchTypeNameAndClasses()
     {
         var steps = UiSelector.Parse("  .shop-card   Button#buy.primary ");
