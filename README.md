@@ -345,6 +345,7 @@ Not checked yet on `0.3.0-preview.6`:
 - other platforms;
 - in a windowed Editor: double-clicking a `.playable`, the Hierarchy right-click items, **New timeline…** typed in its popup, and interactive clicks on `0.3.0-preview.6` (each is covered by EditMode tests of what it does);
 - newer Unity alphas.
+- since the run above: Animate **Value** on whole-number controls (#5) and its PlayMode test `AnimateValueMovesWholeNumberControlsAndGivesBackTheirAuthoredValue` have not been compiled or run in Unity yet.
 
 ## Develop
 

@@ -81,7 +81,6 @@ namespace TlUiPackage.Tests.Packs
                 manager.SetComponentData(hero, new Health { Value = 75, Max = 100 });
                 manager.SetComponentData(hero, new Attack { Base = 10, Bonus = 5 });
                 view = panel.gameObject.AddComponent<TlUiStatsView>();
-                view.Bind(_world);
                 return view;
             }, root =>
             {
@@ -91,6 +90,7 @@ namespace TlUiPackage.Tests.Packs
                 root.Add(attack);
                 root.Add(bonus);
             });
+            Assert.AreSame(_world, view.BoundWorld);
             Assert.AreEqual(hero, view.Target, "with Show First Found on, the view picks the one entity that has Stats");
             Assert.AreEqual(75, health.value);
             Assert.AreEqual(100, maxHealth.value);
@@ -116,12 +116,75 @@ namespace TlUiPackage.Tests.Packs
             Assert.AreEqual(0, attack.value, "an entity with Health and no Attack shows attack 0");
 
             view.ShowFirstFound = false;
-            manager.DestroyEntity(next);
-            manager.SetComponentData(manager.CreateEntity(typeof(Health)), new Health { Value = 99, Max = 99 });
             yield return null;
             yield return null;
-            Assert.IsFalse(view.HasValue, "with Show First Found off, only a Target from code is shown");
+            Assert.IsFalse(view.HasValue, "turning Show First Found off clears the automatically selected live entity");
             Assert.AreEqual(0, health.value);
+
+            view.Target = next;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(40, health.value, "a Target from code still works with Show First Found off");
+        }
+
+        [UnityTest]
+        public IEnumerator TheViewFollowsItsPanelWorldAndClearsWhenItsExplicitWorldCloses()
+        {
+            TlUiStatsView view = null;
+            yield return BuildScreen(panel =>
+            {
+                var manager = _world.EntityManager;
+                manager.SetComponentData(manager.CreateEntity(typeof(Health)), new Health { Value = 75, Max = 100 });
+                return view = panel.gameObject.AddComponent<TlUiStatsView>();
+            }, _ => { });
+            Assert.AreEqual(75, view.Shown.Health);
+
+            var second = new World("Tl UI pack views second world");
+            try
+            {
+                var manager = second.EntityManager;
+                var entity = manager.CreateEntity(typeof(Health));
+                manager.SetComponentData(entity, new Health { Value = 30, Max = 50 });
+                _panel.Bind(second);
+                yield return null;
+                yield return null;
+                Assert.AreSame(second, view.BoundWorld);
+                Assert.AreEqual(entity, view.Target);
+                Assert.AreEqual(30, view.Shown.Health);
+
+                var update = typeof(TlUiEntityReadout<TlUiStats>).GetMethod("Update",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                    .CreateDelegate<System.Action>(view);
+                for (var i = 0; i < 32; i++)
+                    update();
+                long allocated = 0;
+                for (var i = 0; i < 128; i++)
+                {
+                    manager.SetComponentData(entity, new Health { Value = i % 50, Max = 50 });
+                    var before = System.GC.GetAllocatedBytesForCurrentThread();
+                    update();
+                    allocated += System.GC.GetAllocatedBytesForCurrentThread() - before;
+                }
+                Assert.AreEqual(0L, allocated, "steady Stats readout updates allocate no managed memory");
+                Assert.AreEqual(27, view.Shown.Health);
+
+                view.Bind(second);
+                _panel.Bind(_world);
+                yield return null;
+                Assert.AreSame(second, view.BoundWorld, "an explicit view binding takes precedence over the panel");
+                second.Dispose();
+                yield return null;
+                yield return null;
+                Assert.AreSame(second, view.BoundWorld);
+                Assert.IsFalse(view.HasValue);
+                Assert.AreEqual(0, view.Shown.Health);
+                Assert.AreEqual(Entity.Null, view.Target);
+            }
+            finally
+            {
+                if (second.IsCreated)
+                    second.Dispose();
+            }
         }
 
         [UnityTest]
@@ -142,9 +205,7 @@ namespace TlUiPackage.Tests.Packs
                 manager = _world.EntityManager;
                 bag = manager.CreateEntity(typeof(Bag));
                 manager.SetComponentData(bag, new Bag { Wood = 3, Coin = 12, Gem = 1 });
-                var view = panel.gameObject.AddComponent<TlUiBagView>();
-                view.Bind(_world);
-                return view;
+                return panel.gameObject.AddComponent<TlUiBagView>();
             }, root =>
             {
                 root.Add(coins);

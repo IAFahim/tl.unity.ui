@@ -1,5 +1,7 @@
 using Unity.Properties;
 
+[assembly: GeneratePropertyBagsForAssembly]
+
 namespace TlUi.Packs
 {
     [GeneratePropertyBag]

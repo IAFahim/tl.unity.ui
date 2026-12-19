@@ -146,6 +146,38 @@ namespace TlUiPackage.Tests
         }
 
         [UnityTest]
+        public IEnumerator AnimateValueMovesWholeNumberControlsAndGivesBackTheirAuthoredValue()
+        {
+            var level = new SliderInt(0, 10) { name = "level", value = 3 };
+            var count = new IntegerField { name = "count", value = 7 };
+            var volume = new Slider(0f, 1f) { name = "volume", value = 0.25f };
+            yield return BuildScreen(panel =>
+            {
+                panel.Targets.Add(new UiTarget { Id = 0, Selector = "#level" });
+                panel.Targets.Add(new UiTarget { Id = 1, Selector = "#count" });
+                panel.Targets.Add(new UiTarget { Id = 2, Selector = "#volume" });
+            }, root =>
+            {
+                root.Add(level);
+                root.Add(count);
+                root.Add(volume);
+            });
+            var valued = default(UiChannels);
+            UiChannelSlots.Write(ref valued, UiChannelKey.Of(new UiTargetRef { Id = 0 }, UiProperty.Value), 6.6f, false);
+            UiChannelSlots.Write(ref valued, UiChannelKey.Of(new UiTargetRef { Id = 1 }, UiProperty.Value), 41.4f, false);
+            UiChannelSlots.Write(ref valued, UiChannelKey.Of(new UiTargetRef { Id = 2 }, UiProperty.Value), 0.75f, false);
+            yield return Show(default, valued);
+            Assert.AreEqual(7, level.value, "a Slider Int takes the clip's value, rounded");
+            Assert.AreEqual(41, count.value, "an Integer Field takes the clip's value, rounded");
+            Assert.AreEqual(0.75f, volume.value, 0.0001f, "a float Slider still takes the exact value");
+
+            yield return Show(default, default);
+            Assert.AreEqual(3, level.value, "with no clip on, the Slider Int is back at its authored value");
+            Assert.AreEqual(7, count.value, "with no clip on, the Integer Field is back at its authored value");
+            Assert.AreEqual(0.25f, volume.value, 0.0001f);
+        }
+
+        [UnityTest]
         public IEnumerator PointerAndValueEventsSendCodesAndClicksSendEveryTimelineVerb()
         {
             var zone = new VisualElement { name = "zone" };

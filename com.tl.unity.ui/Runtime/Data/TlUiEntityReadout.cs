@@ -8,8 +8,14 @@ using UnityEngine.UIElements;
 
 namespace TlUi
 {
+    internal interface ITlUiReadoutSource
+    {
+        void FollowPanel(TlUiPanel panel);
+    }
+
     [DefaultExecutionOrder(TlUiOrder.Data)]
-    public abstract class TlUiEntityReadout<TShown> : MonoBehaviour, ITlUiDataSource, ITlUiReadOnlySource where TShown : unmanaged
+    public abstract class TlUiEntityReadout<TShown> : MonoBehaviour, ITlUiDataSource, ITlUiReadOnlySource, ITlUiReadoutSource
+        where TShown : unmanaged
     {
         [Tooltip("Leave empty to use this as a panel's Data Source. Set it, with a Container Id, to show this entity's values inside one element of that panel, so one panel can show several entities (the player, the hand, the backpack).")]
         public TlUiPanel Panel;
@@ -22,8 +28,11 @@ namespace TlUi
         readonly PropertyPath _pathToData = new PropertyPath(nameof(TlUiEntityValue<TShown>.Value));
         readonly List<BindingInfo> _bindings = new List<BindingInfo>();
         Entity _target;
+        bool _autoPicked;
+        World _explicitWorld;
         World _boundWorld;
         EntityQuery _query;
+        TlUiPanel _sourcePanel;
         VisualElement _container;
         bool _anythingShown;
         bool _hasValue;
@@ -33,9 +42,10 @@ namespace TlUi
             get => _target;
             set
             {
-                if (_target == value)
+                if (_target == value && !_autoPicked)
                     return;
                 _target = value;
+                _autoPicked = false;
                 _anythingShown = false;
             }
         }
@@ -64,30 +74,45 @@ namespace TlUi
 
         public void Bind(World world)
         {
+            _explicitWorld = world;
+            ChangeWorld(world);
+        }
+
+        void ITlUiReadoutSource.FollowPanel(TlUiPanel panel) => _sourcePanel = panel;
+
+        void ChangeWorld(World world)
+        {
+            if (_boundWorld == world)
+                return;
+            if (_boundWorld != null)
+            {
+                DisposeQuery();
+                Target = Entity.Null;
+            }
             _boundWorld = world;
-            _query = world.EntityManager.CreateEntityQuery(ShownFrom);
+            if (world != null && world.IsCreated)
+                _query = world.EntityManager.CreateEntityQuery(ShownFrom);
             _anythingShown = false;
+        }
+
+        void DisposeQuery()
+        {
+            if (_boundWorld != null && _boundWorld.IsCreated)
+                _query.Dispose();
+            _query = default;
         }
 
         bool Shows(EntityManager manager, Entity entity) => entity != Entity.Null && manager.Exists(entity) && manager.HasComponent(entity, ShownFrom);
 
         Entity FirstFound()
         {
-            if (_query.IsEmptyIgnoreFilter)
+            var count = _query.CalculateEntityCount();
+            if (count == 0)
                 return Entity.Null;
+            if (count == 1 && !ShownFrom.TypeIndex.IsEnableable)
+                return _query.GetSingletonEntity();
             using var found = _query.ToEntityArray(Allocator.Temp);
-            return found.Length > 0 ? found[0] : Entity.Null;
-        }
-
-        bool BoundWorldIsUsable()
-        {
-            if (_boundWorld != null && _boundWorld.IsCreated)
-                return true;
-            var defaultWorld = World.DefaultGameObjectInjectionWorld;
-            if (defaultWorld == null || !defaultWorld.IsCreated)
-                return false;
-            Bind(defaultWorld);
-            return true;
+            return found[0];
         }
 
         protected virtual void Awake()
@@ -95,17 +120,36 @@ namespace TlUi
             PropertyBag.Register(new TlUiEntityValuePropertyBag<TShown>());
         }
 
+        protected virtual void OnDestroy() => DisposeQuery();
+
         protected virtual void Update()
         {
             AttachToContainer();
-            if (!BoundWorldIsUsable())
+            var panelWorld = Panel != null ? Panel.BoundWorld : _sourcePanel != null ? _sourcePanel.BoundWorld : null;
+            ChangeWorld(_explicitWorld ?? panelWorld ?? World.DefaultGameObjectInjectionWorld);
+            if (_boundWorld == null || !_boundWorld.IsCreated)
+            {
+                if (_boundWorld != null)
+                    Target = Entity.Null;
+                Publish(false, default);
                 return;
+            }
             var manager = _boundWorld.EntityManager;
             _query.CompleteDependency();
-            if (FindsItsOwnTarget && !Shows(manager, _target))
-                Target = FirstFound();
+            var findsTarget = FindsItsOwnTarget;
+            if (!findsTarget && _autoPicked)
+                Target = Entity.Null;
             var has = Shows(manager, _target);
-            var latest = has ? Read(manager, _target) : default;
+            if (!has && findsTarget)
+            {
+                Target = FirstFound();
+                has = _autoPicked = _target != Entity.Null;
+            }
+            Publish(has, has ? Read(manager, _target) : default);
+        }
+
+        void Publish(bool has, TShown latest)
+        {
             if (_anythingShown && has == _hasValue && UiRowChanges.SameBytes(latest, _shown.Value))
                 return;
             _shown.Value = latest;

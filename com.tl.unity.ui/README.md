@@ -18,7 +18,7 @@ This package and `com.tl.ui` live in [IAFahim/tl.unity.ui](https://github.com/IA
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
 
-A fresh Unity 7 project (`7000.0.0a22` or newer) with exactly these lines compiles and passes all 21 package tests (replace `#main` with a release tag such as `#v0.3.0-preview.6` if you want a snapshot). To edit the packages, clone the repos and use `file:` paths to the package folders instead.
+A fresh Unity 7 project (`7000.0.0a22` or newer) with exactly these lines compiles and passes the package tests (replace `#main` with a release tag such as `#v0.3.0-preview.6` if you want a snapshot). To edit the packages, clone the repos and use `file:` paths to the package folders instead.
 
 ## Set up a screen
 
@@ -48,7 +48,7 @@ To build it by hand:
 | Enable / Disable | the targets can or cannot be used |
 | Add Class / Remove Class | a USS class from the **Class Slots** list is added or removed; USS transitions animate the change |
 | Attach | a UXML template from **Template Slots** is shown inside the targets (created once, then shown and hidden) |
-| Animate | the target's **Property** goes **From** → **To**, shaped by **Ease** (a 0 to 1 curve): Opacity, Move X, Move Y (pixels), Scale, Rotate (degrees), Width Percent, Height Percent, Reveal (typing, 0 to 1) or Value (a slider, progress bar or custom element). **Hold** keeps To after the clip |
+| Animate | the target's **Property** goes **From** → **To**, shaped by **Ease** (a 0 to 1 curve): Opacity, Move X, Move Y (pixels), Scale, Rotate (degrees), Width Percent, Height Percent, Reveal (typing, 0 to 1) or Value (a slider, progress bar, whole-number Slider Int or Integer Field, which rounds, or custom element). **Hold** keeps To after the clip |
 | Text | the target shows a text from **Text Slots** |
 | Signal | once, at its start: the **Signals** table's reaction for its code: play, stop or restart a UI timeline, send a code to game systems, and a UnityEvent (sound, particles, any method) |
 | Focus | once, at its start: keyboard and gamepad focus moves to the target |
@@ -245,6 +245,8 @@ UI Builder uses it only as a hint; at run time the script's data source wins. Do
 | Tl UI Bag View | the item counts of an entity with a Tl Bag (`Tl > Bag`) | `Wood`, `Stone`, `Plank`, `Potion`, `Sword`, `Coin`, `Key`, `Gem` |
 
 **Show First Found** (on by default) shows the first entity that has the values when no script sets **Target**, and picks again when that entity is gone, so a one-player screen needs nothing else. Turn it off when game code sets **Target**, for example one view per player. The values are read only, like Tl UI Entity Data: the packs' timeline clips change them. For UI Builder, `data-source-type` is `TlUi.Packs.TlUiStats, Tl.Unity.UI.Pack.Stats` or `TlUi.Packs.TlUiBag, Tl.Unity.UI.Pack.Inventory`.
+
+The view follows its panel's ECS world. To bind a view to a specific world in game code, call `Bind(world)` before setting `Target`. Assign a new target after changing worlds.
 
 **Tl UI Entity Views** gives every entity with an unmanaged component a view from a UXML template inside a container target, placed over the entity on screen each frame and bound to that entity's component: nameplates, health bars, markers. Views of destroyed entities are hidden and reused.
 
