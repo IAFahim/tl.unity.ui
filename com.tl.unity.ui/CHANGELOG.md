@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Depends on `com.tl.unity` `0.3.0-preview.1` (was `0.2.0-preview.1`), the first release with `TlPreview.Evaluated`, `Version`, `Record` and `TickOf`, which the scrub preview needs; and asks for Unity `7000.0.0a22` (was `0a20`), the oldest editor that `com.tl.unity` accepts.
+
 ### Added
 - `TlUiEntityData<T>`: one entity's component as a read-only data source, for a panel or for one element of it (#1).
 - `TlUiBufferRows<T>.Target`: show one entity's buffer, such as the local player's backpack.
