@@ -1,0 +1,48 @@
+name: dotnet
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dotnet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test com.tl.ui
+        run: dotnet test com.tl.ui/Tests~/Tl.Ui.Tests -c ${{ matrix.configuration }} -warnaserror
+      - name: Packages stay in step
+        run: |
+          set -euo pipefail
+          ui=$(jq -r .version com.tl.ui/package.json)
+          host=$(jq -r '.dependencies["com.tl.ui"]' com.tl.unity.ui/package.json)
+          echo "com.tl.ui $ui, com.tl.unity.ui wants $host"
+          test "$ui" = "$host"
+          test "$(jq -r .version com.tl.unity.ui/package.json)" = "$ui"
+          test "$(jq -r '.dependencies["com.tl.unity"]' com.tl.ui/package.json)" = "$(jq -r '.dependencies["com.tl.unity"]' com.tl.unity.ui/package.json)"
+      - name: No comments in package code
+        run: |
+          set -euo pipefail
+          if grep -rnE '^\s*//|/\*' --include='*.cs' com.tl.ui com.tl.unity.ui | grep -v '://'; then
+            echo "Code comments found; AGENTS.md says no code comments." >&2
+            exit 1
+          fi
