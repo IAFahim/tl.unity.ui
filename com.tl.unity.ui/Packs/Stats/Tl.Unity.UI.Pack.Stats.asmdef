@@ -1,0 +1,26 @@
+{
+  "name": "Tl.Unity.UI.Pack.Stats",
+  "rootNamespace": "TlUi.Packs",
+  "references": [
+    "Tl.Core",
+    "Tl.Ui",
+    "Tl.Unity",
+    "Tl.Unity.UI",
+    "Tl.Pack.Stats",
+    "Unity.Collections",
+    "Unity.Entities"
+  ],
+  "allowUnsafeCode": false,
+  "autoReferenced": true,
+  "defineConstraints": [
+    "TL_PACK_STATS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.tl.pack.stats",
+      "expression": "0.0.0",
+      "define": "TL_PACK_STATS"
+    }
+  ],
+  "noEngineReferences": false
+}

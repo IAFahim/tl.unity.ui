@@ -215,6 +215,13 @@ Each recipe is clicks only.
 1. In your `.uss`, write a class: `.glow { scale: 1.1 1.1; transition-duration: 0.2s; }`.
 2. Add an **Add Class** clip. In **Class**, pick **New class name…** and type `glow`.
 
+**Show the player's health, attack or items (Tl Stats and Tl Bag)**
+1. The character needs the **Tl > Stats** or **Tl > Bag** component, in a SubScene. Stats and Inventory clips change those values while a timeline plays.
+2. Select **Screen**. **Add Component > Tl UI > Tl UI Stats View** (or **Tl UI Bag View**).
+3. Drag that component into **Tl UI Panel > Data Source**.
+4. In UI Builder, bind a Label's **text** to `Health` with the `tl-integer` converter, a ProgressBar's **value** to `HealthFraction` (set its **High Value** to 1), or a Label to `Coin`. The names you can bind are listed in the package README under Ready views for the Tl packs.
+5. Press Play. The view shows the first character that has those values. Leave **Show First Found** on for one player; turn it off only when game code picks the character.
+
 **Swap whole screens (menu, settings)**
 - Import the **Menu** sample: each screen is its own timeline, and buttons swap them, with no code.
 
