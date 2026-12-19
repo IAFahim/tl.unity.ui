@@ -134,7 +134,7 @@ namespace Tl.Ui
 
         public static int RevealedLength(int textLength, float reveal)
         {
-            if (reveal <= 0f)
+            if (!(reveal > 0f))
                 return 0;
             if (reveal >= 1f)
                 return textLength;
