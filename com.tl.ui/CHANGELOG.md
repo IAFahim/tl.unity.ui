@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Changed
+- Bumped `external/tl-kinds` to `tl` `390cb7e4` (was `6604e4aa`), the tl that `com.tl.unity` main (`2b343ea`) now builds with (15/15 .NET tests).
+- Depends on `com.tl.unity` `0.3.0-preview.1` (was `0.2.0-preview.1`), the first release with `[assembly: TlMenuEntries]`, and asks for Unity `7000.0.0a22`, the oldest editor that `com.tl.unity` accepts.
 - Bumped `external/tl-kinds` to `tl` `6604e4aa`, the tl that `com.tl.unity` main builds with, so the .NET tests check the same tl as Unity (15/15).
 
 ## 0.3.0-preview.6
