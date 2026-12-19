@@ -48,7 +48,7 @@ To build it by hand:
 | Enable / Disable | the targets can or cannot be used |
 | Add Class / Remove Class | a USS class from the **Class Slots** list is added or removed; USS transitions animate the change |
 | Attach | a UXML template from **Template Slots** is shown inside the targets (created once, then shown and hidden) |
-| Animate | the target's **Property** goes **From** → **To**, shaped by **Ease** (a 0 to 1 curve): Opacity, Move X, Move Y (pixels), Scale, Rotate (degrees), Width Percent, Height Percent, Reveal (typing, 0 to 1) or Value (a slider, progress bar or custom element). **Hold** keeps To after the clip |
+| Animate | the target's **Property** goes **From** → **To**, shaped by **Ease** (a 0 to 1 curve): Opacity, Move X, Move Y (pixels), Scale, Rotate (degrees), Width Percent, Height Percent, Reveal (typing, 0 to 1) or Value (a slider, progress bar, whole-number Slider Int or Integer Field, which rounds, or custom element). **Hold** keeps To after the clip |
 | Text | the target shows a text from **Text Slots** |
 | Signal | once, at its start: the **Signals** table's reaction for its code: play, stop or restart a UI timeline, send a code to game systems, and a UnityEvent (sound, particles, any method) |
 | Focus | once, at its start: keyboard and gamepad focus moves to the target |
