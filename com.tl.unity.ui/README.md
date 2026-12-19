@@ -18,7 +18,7 @@ This package and `com.tl.ui` live in [IAFahim/tl.unity.ui](https://github.com/IA
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
 
-A fresh Unity 7 project (`7000.0.0a22` or newer) with exactly these lines compiles and passes all 21 package tests (replace `#main` with a release tag such as `#v0.3.0-preview.6` if you want a snapshot). To edit the packages, clone the repos and use `file:` paths to the package folders instead.
+A fresh Unity 7 project (`7000.0.0a22` or newer) with exactly these lines compiles and passes the package tests (replace `#main` with a release tag such as `#v0.3.0-preview.6` if you want a snapshot). To edit the packages, clone the repos and use `file:` paths to the package folders instead.
 
 ## Set up a screen
 
