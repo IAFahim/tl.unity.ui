@@ -1,6 +1,6 @@
 # Tl Unity UI
 
-UI Toolkit screens driven by [Tl](https://github.com/IAFahim/tl) timelines and Unity ECS. Built for Unity 7 (`7000.0.0a20` or newer).
+UI Toolkit screens driven by [Tl](https://github.com/IAFahim/tl) timelines and Unity ECS. Built for Unity 7 (`7000.0.0a22` or newer).
 
 You make the screen the usual UI Toolkit way, with UXML, USS and UI Builder. Then three things drive it:
 
@@ -153,7 +153,7 @@ How dragging works:
 - **The clip plays backwards.** Its Ease curve goes downhill; the Inspector says so. Pick **Preset > Make Ease go uphill**.
 - **The clip is outside the timeline's play range,** or the track is muted (the speaker icon on the track).
 - **Add Class: the class has no style in your USS.** The class is added, but nothing changes how it looks.
-- **Unity is older than 7000.0.0a20.** This version needs Unity 7 (`7000.0.0a20` or newer).
+- **Unity is older than 7000.0.0a22.** This version needs Unity 7 (`7000.0.0a22` or newer), the oldest editor `com.tl.unity` accepts.
 
 ## What is in this repo
 
@@ -178,7 +178,7 @@ You need all three lines because a Git package cannot pull in another Git packag
 
 ## Try it in five minutes
 
-1. Add the three lines above to an empty Unity 7 (`7000.0.0a20` or newer) project. The first time it loads, Tl writes one small menu file per UI block into `Assets/Tl Generated/Editor` and recompiles once.
+1. Add the three lines above to an empty Unity 7 (`7000.0.0a22` or newer) project. The first time it loads, Tl writes one small menu file per UI block into `Assets/Tl Generated/Editor` and recompiles once.
 2. Open **Window > Package Manager**, select **Tl Unity UI**, open **Samples** and import **Hud**.
 3. Run **Tl UI > Samples > Build Hud** from the menu bar. This creates `Hud.unity`, its timelines and its Panel Settings in the imported sample folder.
 4. Open `Hud.unity` and press Play.
