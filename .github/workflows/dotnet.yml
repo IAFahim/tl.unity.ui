@@ -46,3 +46,33 @@ jobs:
             echo "Code comments found; AGENTS.md says no code comments." >&2
             exit 1
           fi
+      - name: Every package asset has a .meta
+        run: |
+          set -euo pipefail
+          missing=0
+          for package in com.tl.ui com.tl.unity.ui; do
+            while IFS= read -r path; do
+              case "$path" in *.meta) continue ;; esac
+              if [ ! -e "$path.meta" ]; then
+                echo "missing $path.meta"
+                missing=1
+              fi
+            done < <(git ls-files "$package" | grep -v '~/' | while IFS= read -r file; do
+              echo "$file"
+              dir=$(dirname "$file")
+              while [ "$dir" != "$package" ] && [ "$dir" != "." ]; do
+                echo "$dir"
+                dir=$(dirname "$dir")
+              done
+            done | sort -u)
+          done
+          while IFS= read -r meta; do
+            if [ ! -e "${meta%.meta}" ]; then
+              echo "orphan $meta"
+              missing=1
+            fi
+          done < <(git ls-files '*.meta')
+          if [ "$missing" -ne 0 ]; then
+            echo "Git-URL installs are immutable: Unity ignores files without a .meta. Generate metas in Unity and commit them." >&2
+            exit 1
+          fi
