@@ -4,13 +4,15 @@
         <ui:Label name="title" text="Tl UI HUD" class="title start-hidden">
             <tl:TlTarget id="0" />
         </ui:Label>
-        <ui:Label name="lowHealth" text="Low health" class="banner pulsing">
-            <tl:TlTarget id="2" />
+        <ui:VisualElement name="lowHealthVisibility" picking-mode="Ignore">
             <Bindings>
                 <ui:DataBinding property="style.display" data-source-path="LowHealth" binding-mode="ToTarget" source-to-ui-converters="tl-visible" />
                 <tl:TlTriggerBinding property="low-health-pulse" data-source-path="LowHealth" timeline="2" when-on="Play" when-off="Stop" />
             </Bindings>
-        </ui:Label>
+            <ui:Label name="lowHealth" text="Low health" class="banner pulsing">
+                <tl:TlTarget id="2" />
+            </ui:Label>
+        </ui:VisualElement>
         <ui:Label name="flashBanner" text="Flash timeline" class="banner flash start-hidden">
             <tl:TlTarget id="1" />
         </ui:Label>

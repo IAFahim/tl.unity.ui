@@ -121,7 +121,12 @@ namespace HudSample.Tests
             var coins = root.Q<Label>("coins");
             var clock = root.Q<Label>("clock");
             var healthBar = root.Q<ProgressBar>("healthBar");
-            var lowHealth = root.Q("lowHealth");
+            var visibility = root.Q("lowHealthVisibility");
+            var lowHealth = visibility.Q<Label>("lowHealth");
+            Assert.IsFalse(visibility.HasComponent<TlTarget>());
+            Assert.IsTrue(visibility.HasBinding("style.display"));
+            Assert.IsFalse(lowHealth.HasBinding("style.display"));
+            Assert.AreEqual(2, lowHealth.GetComponent<TlTarget>().Id);
             var flashBanner = root.Q("flashBanner");
 
             yield return Frames(30);
@@ -139,13 +144,13 @@ namespace HudSample.Tests
             Assert.AreEqual(ClockOf(shown.Seconds), clock.text, "the clock binds Seconds through tl-clock");
             Assert.AreEqual(shown.HealthFraction, healthBar.value, 0.0001f, "the bar eases to HealthFraction through Tl Smooth Binding");
             Assert.AreEqual(shown.HealthFraction, root.Q<TlRadialFill>("healthRing").value, 0.0001f, "the Tl Radial Fill ring binds HealthFraction through its value property");
-            Assert.AreEqual(DisplayStyle.None, lowHealth.resolvedStyle.display, "the low-health banner is hidden while health is high");
+            Assert.AreEqual(DisplayStyle.None, visibility.resolvedStyle.display, "the low-health banner is hidden while health is high");
 
             shown.Health = 10f;
             entityManager.SetComponentData(hud, shown);
             yield return Frames(5);
             Assert.AreEqual("10", health.text);
-            Assert.AreEqual(DisplayStyle.Flex, lowHealth.resolvedStyle.display, "the low-health banner binds LowHealth through tl-visible");
+            Assert.AreEqual(DisplayStyle.Flex, visibility.resolvedStyle.display, "the low-health banner binds LowHealth through tl-visible");
             var pulseSeen = false;
             var pulseDeadline = Time.realtimeSinceStartup + 3f;
             while (!pulseSeen && Time.realtimeSinceStartup < pulseDeadline)
