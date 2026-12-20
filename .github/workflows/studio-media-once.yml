@@ -1,0 +1,44 @@
+name: Upload reviewed preview assets
+on:
+  push:
+    branches: [codex/31-release-second]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'IAFahim/tl.unity.ui' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: IAFahim/tl.unity.ui
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Fetch and verify the reviewed media
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api /repos/IAFahim/studio/actions/artifacts/17365720641/zip > source.zip
+          echo "edcfcd22bc5925888219785cff887f1f148c896653c57cf8dd0bf787b6af7a89  source.zip" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Basics.jpg' > basics-v2.jpg
+          echo "fce2cfd066921a33e89998a773e4d442f8811e878ab3b102b36393594adae3f8  basics-v2.jpg" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Basics.png' > basics-v2.png
+          echo "db16a665a381ae41912702abd4f7d3b283f5103b058474a4c9fa379b437552be  basics-v2.png" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Cards.jpg' > cards-v2.jpg
+          echo "90826bdcc6d4b38b4d61f193771c22258e2eedc0aaa9af28c221029b60bd7d23  cards-v2.jpg" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Cards.png' > cards-v2.png
+          echo "6df737ad10ae7b5794c57043ed2c8c0eaca9c48d6056e47a612720c79aa152a8  cards-v2.png" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Hud.jpg' > hud-v2.jpg
+          echo "25dd5636919260624b365797eca95d373ee77b526bef7ba7fb3f4aac2cdd452c  hud-v2.jpg" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Hud.png' > hud-v2.png
+          echo "ebb3a0873e99583cfd5ddf78a07b63822a24363a1e94ec64c5d4105d851d2393  hud-v2.png" | sha256sum -c -
+      - name: Add only new release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view media --json isPrerelease >/dev/null 2>&1; then
+            gh release create media --target d6a366f935cbe74913f9452ff19752dbf5550fc5 --prerelease --latest=false --title "Studio demo media" --notes "Silent previews and stills for the Studio demo browser. This pre-release contains media only."
+          fi
+          test "$(gh release view media --json isPrerelease --jq .isPrerelease)" = true
+          gh release upload media basics-v2.jpg basics-v2.png cards-v2.jpg cards-v2.png hud-v2.jpg hud-v2.png
+          gh release view media --json assets --jq '.assets[] | [.name, .size, .digest] | @tsv'
