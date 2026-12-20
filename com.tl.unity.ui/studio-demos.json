@@ -1,0 +1,197 @@
+{
+  "demos": [
+    {
+      "sample": "Basics",
+      "scene": "Basics",
+      "shows": "A small interface reveals text and fills a progress bar.",
+      "changes": "One timeline controls the reveal, focus and fill together.",
+      "tryIt": "Set To on Progress fills to 0.5. Replay to stop the bar halfway.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/basics-v2.jpg",
+          "title": "Watch",
+          "seconds": 4,
+          "captions": [
+            {
+              "start": 0,
+              "end": 1,
+              "text": "Press Go to start the sequence."
+            },
+            {
+              "start": 1,
+              "end": 2.18,
+              "text": "A glow draws attention to the new badge."
+            },
+            {
+              "start": 2.18,
+              "end": 4,
+              "text": "The progress bar fills as the hint changes."
+            }
+          ],
+          "captionAtTop": true
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/basics-v2.png",
+          "title": "Still"
+        }
+      ]
+    },
+    {
+      "sample": "Cards",
+      "scene": "Cards",
+      "shows": "A card moves from your hand onto the table.",
+      "changes": "Playing a card spends energy and taking it back restores that energy.",
+      "tryIt": "Drag a card to the table, then drag it back. Compare your energy after each move.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/cards-v2.jpg",
+          "title": "Watch",
+          "seconds": 4,
+          "captions": [
+            {
+              "start": 0,
+              "end": 1,
+              "text": "Pick a card from the hand."
+            },
+            {
+              "start": 1,
+              "end": 2.6,
+              "text": "Drop it on the table to spend energy."
+            },
+            {
+              "start": 2.6,
+              "end": 4,
+              "text": "Play a second card beside the first."
+            }
+          ],
+          "captionAtTop": true
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/cards-v2.png",
+          "title": "Still"
+        }
+      ]
+    },
+    {
+      "sample": "Hud",
+      "scene": "Hud",
+      "shows": "Health and a clock update as the game runs.",
+      "changes": "The display follows live game values without a separate countdown.",
+      "tryIt": "Click Heal after taking damage and watch health rise. Click Flash to play the alert.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/hud-v2.jpg",
+          "title": "Watch",
+          "seconds": 6,
+          "captions": [
+            {
+              "start": 0,
+              "end": 2,
+              "text": "Health begins to fall."
+            },
+            {
+              "start": 2,
+              "end": 4.62,
+              "text": "The clock and coin count move with the game."
+            },
+            {
+              "start": 4.62,
+              "end": 6,
+              "text": "The warning appears when health runs low."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/hud-v2.png",
+          "title": "Still"
+        }
+      ]
+    },
+    {
+      "sample": "Inventory",
+      "scene": "Inventory",
+      "shows": "A bag, equipment slots and a shop share one inventory.",
+      "changes": "Moving or buying an item updates the affected slots together.",
+      "tryIt": "Drag the sword to Weapon. Click a potion in the bag to spend one from the stack.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/inventory-v2.jpg",
+          "title": "Watch",
+          "seconds": 7,
+          "captions": [
+            {
+              "start": 0,
+              "end": 1.3,
+              "text": "Find the sword in the bag"
+            },
+            {
+              "start": 1.3,
+              "end": 3.1,
+              "text": "Drag the sword to Weapon"
+            },
+            {
+              "start": 3.1,
+              "end": 4.6,
+              "text": "Buying a shield puts it in the bag"
+            },
+            {
+              "start": 4.6,
+              "end": 7,
+              "text": "Using a potion reduces the stack"
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/inventory-v2.png",
+          "title": "Still"
+        }
+      ]
+    },
+    {
+      "sample": "Menu",
+      "scene": "Menu",
+      "shows": "Settings slides in over the main menu.",
+      "changes": "Moving the volume slider updates the setting as you drag.",
+      "tryIt": "Choose Settings and lower Volume. Go Back, then reopen Settings to check the new value.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/menu-v2.jpg",
+          "title": "Watch",
+          "seconds": 4.7,
+          "captions": [
+            {
+              "start": 0,
+              "end": 1.35,
+              "text": "Choose Settings to open the controls."
+            },
+            {
+              "start": 1.35,
+              "end": 3.3,
+              "text": "Drag the Volume slider to the left."
+            },
+            {
+              "start": 3.3,
+              "end": 4.7,
+              "text": "Back returns to the main menu."
+            }
+          ],
+          "captionAtTop": true
+        },
+        {
+          "kind": "image",
+          "url": "https://github.com/IAFahim/tl.unity.ui/releases/download/media/menu-v2.png",
+          "title": "Still"
+        }
+      ]
+    }
+  ]
+}
