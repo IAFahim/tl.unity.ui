@@ -1,0 +1,36 @@
+name: Upload reviewed preview assets
+on:
+  push:
+    branches: [codex/31-release-batchb]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'IAFahim/tl.unity.ui' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: IAFahim/tl.unity.ui
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Fetch and verify the reviewed media
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api /repos/IAFahim/studio/actions/artifacts/17364102209/zip > source.zip
+          echo "60ac34fdf8cda81b3c8326f7fbcf70b5da7736e1d9ff178596612ef02d11e3de  source.zip" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Inventory.jpg' > inventory-v2.jpg
+          echo "078e8f33066c62aa4c3821333daa07e9327508ec9afcfc4e6c0307ea09bdfe4a  inventory-v2.jpg" | sha256sum -c -
+          unzip -p source.zip 'previews/tl.unity.ui - Inventory.png' > inventory-v2.png
+          echo "5625f65e2d2646b83a8f85c55439f2b19a1cd2d0f10d5555bc598b000067d46e  inventory-v2.png" | sha256sum -c -
+      - name: Add only new release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view media --json isPrerelease >/dev/null 2>&1; then
+            gh release create media --target d6a366f935cbe74913f9452ff19752dbf5550fc5 --prerelease --latest=false --title "Studio demo media" --notes "Silent previews and stills for the Studio demo browser. This pre-release contains media only."
+          fi
+          test "$(gh release view media --json isPrerelease --jq .isPrerelease)" = true
+          gh release upload media inventory-v2.jpg inventory-v2.png
+          gh release view media --json assets --jq '.assets[] | [.name, .size, .digest] | @tsv'
