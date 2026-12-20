@@ -13,24 +13,61 @@ using UnityEngine.UIElements;
 
 namespace TlUiPackage.Tests
 {
+    sealed class UnfocusedTestInput : System.IDisposable
+    {
+        readonly InputSettings _settings = InputSystem.settings;
+        readonly InputSettings.BackgroundBehavior _background;
+        readonly InputSettings.EditorInputBehaviorInPlayMode _routing;
+
+        public UnfocusedTestInput()
+        {
+            _background = _settings.backgroundBehavior;
+            _routing = _settings.editorInputBehaviorInPlayMode;
+            _settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            _settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        }
+
+        public void Dispose()
+        {
+            _settings.editorInputBehaviorInPlayMode = _routing;
+            _settings.backgroundBehavior = _background;
+        }
+    }
+
     public class TlUiHotkeyTests
     {
         World _world;
         Entity _host;
         GameObject _screen;
-        InputSettings _projectSettings;
-        InputSettings _testSettings;
+        UnfocusedTestInput _input;
         Keyboard _keyboard;
         InputActionAsset _actions;
+
+        InputSettings _original;
+        InputSettings.BackgroundBehavior _originalBackground;
+        InputSettings.EditorInputBehaviorInPlayMode _originalRouting;
+
+        [OneTimeSetUp]
+        public void RememberProjectInput()
+        {
+            _original = InputSystem.settings;
+            _originalBackground = _original.backgroundBehavior;
+            _originalRouting = _original.editorInputBehaviorInPlayMode;
+        }
+
+        [OneTimeTearDown]
+        public void ProjectInputIsIntact()
+        {
+            Assert.IsTrue(_original != null, "the Input System still owns its settings after the test keyboard is removed");
+            Assert.AreSame(_original, InputSystem.settings);
+            Assert.AreEqual(_originalBackground, _original.backgroundBehavior);
+            Assert.AreEqual(_originalRouting, _original.editorInputBehaviorInPlayMode);
+        }
 
         [SetUp]
         public void UseATestKeyboardThatWorksWithoutFocus()
         {
-            _projectSettings = InputSystem.settings;
-            _testSettings = ScriptableObject.CreateInstance<InputSettings>();
-            _testSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-            _testSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            InputSystem.settings = _testSettings;
+            _input = new UnfocusedTestInput();
             _keyboard = InputSystem.AddDevice<Keyboard>("Tl UI Test Keyboard");
         }
 
@@ -43,16 +80,7 @@ namespace TlUiPackage.Tests
                 _world.Dispose();
             if (_keyboard != null)
                 InputSystem.RemoveDevice(_keyboard);
-            if (_projectSettings != null)
-            {
-                InputSystem.settings = _projectSettings;
-                Object.Destroy(_testSettings);
-            }
-            else
-            {
-                _testSettings.backgroundBehavior = InputSettings.BackgroundBehavior.ResetAndDisableNonBackgroundDevices;
-                _testSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.PointersAndKeyboardsRespectGameViewFocus;
-            }
+            _input?.Dispose();
             if (_actions != null)
                 Object.Destroy(_actions);
         }

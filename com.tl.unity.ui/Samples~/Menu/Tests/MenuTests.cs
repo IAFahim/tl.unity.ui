@@ -25,8 +25,9 @@ namespace MenuSample.Tests
 {
     public class MenuTests
     {
-        InputSettings _projectSettings;
-        InputSettings _testSettings;
+        InputSettings _settings;
+        InputSettings.BackgroundBehavior _background;
+        InputSettings.EditorInputBehaviorInPlayMode _routing;
         Keyboard _keyboard;
 
         const float ScreenTimelineSeconds = 0.5f;
@@ -378,11 +379,11 @@ namespace MenuSample.Tests
         [SetUp]
         public void UseATestKeyboardThatWorksWithoutFocus()
         {
-            _projectSettings = InputSystem.settings;
-            _testSettings = ScriptableObject.CreateInstance<InputSettings>();
-            _testSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-            _testSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            InputSystem.settings = _testSettings;
+            _settings = InputSystem.settings;
+            _background = _settings.backgroundBehavior;
+            _routing = _settings.editorInputBehaviorInPlayMode;
+            _settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            _settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             _keyboard = InputSystem.AddDevice<Keyboard>("Menu Test Keyboard");
         }
 
@@ -391,16 +392,8 @@ namespace MenuSample.Tests
         {
             if (_keyboard != null)
                 InputSystem.RemoveDevice(_keyboard);
-            if (_projectSettings != null)
-            {
-                InputSystem.settings = _projectSettings;
-                Object.Destroy(_testSettings);
-            }
-            else
-            {
-                _testSettings.backgroundBehavior = InputSettings.BackgroundBehavior.ResetAndDisableNonBackgroundDevices;
-                _testSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.PointersAndKeyboardsRespectGameViewFocus;
-            }
+            _settings.editorInputBehaviorInPlayMode = _routing;
+            _settings.backgroundBehavior = _background;
         }
 
         void Tap(Key key)

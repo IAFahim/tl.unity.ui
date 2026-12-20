@@ -264,11 +264,7 @@ namespace TlUiPackage.Tests
         [UnityTest]
         public IEnumerator PointerOverUiCountsPickableElementsNotIgnoredLayoutContainers()
         {
-            var settings = InputSystem.settings;
-            var testSettings = ScriptableObject.CreateInstance<InputSettings>();
-            testSettings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
-            testSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
-            InputSystem.settings = testSettings;
+            using var input = new UnfocusedTestInput();
             var mouse = InputSystem.AddDevice<Mouse>("Tl UI Test Mouse");
             mouse.MakeCurrent();
             try
@@ -316,8 +312,6 @@ namespace TlUiPackage.Tests
             finally
             {
                 InputSystem.RemoveDevice(mouse);
-                if (settings != null)
-                    InputSystem.settings = settings;
             }
         }
 
