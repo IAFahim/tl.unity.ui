@@ -1,0 +1,50 @@
+name: Upload reviewed preview assets
+on:
+  push:
+    branches: [codex/31-release-baseline]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: github.repository == 'IAFahim/tl.unity.ui' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && !github.event.deleted
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_REPO: IAFahim/tl.unity.ui
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Fetch and verify the reviewed media
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/tl.unity.ui%20-%20Basics.jpg" -o basics-v1.jpg
+          echo "59767939185afb6ef7a18900265d2e8cb0d2159f07566737d5564267f2a35e35  basics-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/basics.png" -o basics-v1.png
+          echo "14acc8ca8b5aa34d0fd75f35065b988a8046a813b078c1b7b5e8166d3cc1def7  basics-v1.png" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/tl.unity.ui%20-%20Cards.jpg" -o cards-v1.jpg
+          echo "2fb1ec80ce02e7d26deae2b93d9464e68085cfa89518baf0db51cf200f0fa399  cards-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/cards.png" -o cards-v1.png
+          echo "926934239a6d4694e5d132e21315d53e73a922111b708c071e986bd36745cb94  cards-v1.png" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/tl.unity.ui%20-%20Hud.jpg" -o hud-v1.jpg
+          echo "88c0c4e8efcc45416ac9ff8362ead426446406b556296ac1878ce91c279a2612  hud-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/hud.png" -o hud-v1.png
+          echo "4144ce0d1d426fef9f98b7c0f2c5289cdf70f10282d8b5a346b4ab91b907ea15  hud-v1.png" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/tl.unity.ui%20-%20Inventory.jpg" -o inventory-v1.jpg
+          echo "8ae05a45a89fb6a7b4249d92d210458a84a18724e53c06c3efb3c6b32cb9ff8a  inventory-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/inventory.png" -o inventory-v1.png
+          echo "4fb4d009d0f1a9b10a53500d3472eb9075acc9c160a643e84c93cd3ad5eb283d  inventory-v1.png" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/Assets/Studio/Editor/Previews/tl.unity.ui%20-%20Menu.jpg" -o menu-v1.jpg
+          echo "e380cb320d9e5d9ca7aad53699939372ef28539c4742989a7e16b24973829cd2  menu-v1.jpg" | sha256sum -c -
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/IAFahim/studio/66f8f60632026e287a854d032b29ba409cb9df9b/docs/previews/menu.png" -o menu-v1.png
+          echo "57442dc8f0762b27a54b97d940ac0cd35f1c316801413b9792351e0c8e10900e  menu-v1.png" | sha256sum -c -
+      - name: Add only new release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! gh release view media --json isPrerelease >/dev/null 2>&1; then
+            gh release create media --target d6a366f935cbe74913f9452ff19752dbf5550fc5 --prerelease --latest=false --title "Studio demo media" --notes "Silent previews and stills for the Studio demo browser. This pre-release contains media only."
+          fi
+          test "$(gh release view media --json isPrerelease --jq .isPrerelease)" = true
+          gh release upload media basics-v1.jpg basics-v1.png cards-v1.jpg cards-v1.png hud-v1.jpg hud-v1.png inventory-v1.jpg inventory-v1.png menu-v1.jpg menu-v1.png
+          gh release view media --json assets --jq '.assets[] | [.name, .size, .digest] | @tsv'
