@@ -17,6 +17,7 @@ using UnityEditor.Timeline;
 using UnityEditor.Timeline.Actions;
 using UnityEngine;
 using UnityEngine.Playables;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.Timeline;
 using UnityEngine.UIElements;
@@ -26,6 +27,7 @@ namespace TlUiPackage.EditorTests
     public class TlUiDesignerFlowTests
     {
         const string FlowFolder = "Assets/Tl UI Designer Flow Test";
+        const string FlowScene = FlowFolder + "/Flow.unity";
 
         static (string Menu, System.Type Data)[] Blocks => new[]
         {
@@ -73,7 +75,7 @@ namespace TlUiPackage.EditorTests
             var flowScene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
             if (!AssetDatabase.IsValidFolder(FlowFolder))
                 AssetDatabase.CreateFolder("Assets", "Tl UI Designer Flow Test");
-            EditorSceneManager.SaveScene(flowScene, FlowFolder + "/Flow.unity");
+            Assert.IsTrue(EditorSceneManager.SaveScene(flowScene, FlowScene));
             var created = TlUiScreenMenu.Create(FlowFolder);
             Assert.IsNotNull(created.Screen, "GameObject > Tl UI > Screen makes the screen");
             var hideTrack = AddFromThePlusMenu(created.Timeline, MenuTrack("UI/Hide"));
@@ -323,29 +325,38 @@ namespace TlUiPackage.EditorTests
             Assert.IsNotNull(created.Timelines, "the Screen Timelines SubScene exists");
             var director = TlUiScreenMenu.OpenTimelinesObject(created.Timelines);
             director.playOnAwake = false;
-            EditorSceneManager.SaveScene(created.Timelines.EditingScene);
+            Assert.IsTrue(EditorSceneManager.SaveScene(created.Timelines.EditingScene));
             EditorSceneManager.CloseScene(created.Timelines.EditingScene, true);
             var other = TlUiScreenMenu.Create(FlowFolder);
             other.Screen.name = "Other Screen";
             var otherHost = TlUiScreenMenu.OpenTimelinesObject(other.Timelines).GetComponent<TlUiTimelines>();
             otherHost.TargetNames.Add("other-target");
-            EditorSceneManager.SaveScene(other.Timelines.EditingScene);
+            Assert.IsTrue(EditorSceneManager.SaveScene(other.Timelines.EditingScene));
             EditorSceneManager.CloseScene(other.Timelines.EditingScene, true);
-            EditorSceneManager.SaveScene(created.Screen.scene);
+            Assert.IsTrue(EditorSceneManager.SaveScene(created.Screen.scene));
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             yield return new EnterPlayMode();
+            var loadDeadline = Time.realtimeSinceStartup + 60f;
+            var load = EditorSceneManager.LoadSceneAsyncInPlayMode(FlowScene, new LoadSceneParameters(LoadSceneMode.Additive));
+            while (!load.isDone && Time.realtimeSinceStartup < loadDeadline)
+                yield return null;
+            Assert.IsTrue(load.isDone, "the saved two-screen scene finished loading");
 
             var panels = Object.FindObjectsByType<TlUiPanel>(FindObjectsInactive.Exclude);
             var panel = panels.Single(candidate => candidate.gameObject.name == "Screen");
             var otherPanel = panels.Single(candidate => candidate.gameObject.name == "Other Screen");
             var entityManager = World.DefaultGameObjectInjectionWorld.EntityManager;
-            var timelinesQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>());
-            var loadDeadline = Time.realtimeSinceStartup + 60f;
-            while ((panel.Root?.Q<Label>("hello") == null || otherPanel.Root?.Q<Label>("hello") == null
-                || timelinesQuery.CalculateEntityCount() < 2 || panel.TargetNames.Count == 0 || otherPanel.TargetNames.Count == 0)
-                && Time.realtimeSinceStartup < loadDeadline)
-                yield return null;
-            var hello = panel.Root.Q<Label>("hello");
+            using (var timelinesQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>()))
+            {
+                while ((panel.Root?.Q<Label>("hello") == null || otherPanel.Root?.Q<Label>("hello") == null
+                    || timelinesQuery.CalculateEntityCount() < 2 || panel.TargetNames.Count == 0 || otherPanel.TargetNames.Count == 0)
+                    && Time.realtimeSinceStartup < loadDeadline)
+                    yield return null;
+                Assert.AreEqual(2, timelinesQuery.CalculateEntityCount(), "both screens have a live ECS host");
+                Assert.IsNotNull(otherPanel.Root?.Q<Label>("hello"), "the second screen has the Hello label");
+            }
+            var hello = panel.Root?.Q<Label>("hello");
             Assert.IsNotNull(hello, "the starter screen has the Hello label");
             CollectionAssert.AreEqual(new[] { "hello" }, panel.TargetNames, "the panel reads the target names Tl UI Timelines baked into ECS");
             CollectionAssert.AreEqual(new[] { "hello", "other-target" }, otherPanel.TargetNames);
@@ -360,7 +371,6 @@ namespace TlUiPackage.EditorTests
             while (hello.resolvedStyle.display == DisplayStyle.None && Time.realtimeSinceStartup < shownDeadline)
                 yield return null;
             Assert.AreEqual(DisplayStyle.Flex, hello.resolvedStyle.display, "the label comes back when the clip ends");
-            timelinesQuery.Dispose();
 
             yield return new ExitPlayMode();
             ForgetTheFlow();
