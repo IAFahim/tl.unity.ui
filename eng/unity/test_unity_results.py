@@ -93,10 +93,6 @@ from pathlib import Path
 
 args = sys.argv[1:]
 records = Path({str(records_path)!r})
-entry = {{"args": args, "display": os.environ.get("DISPLAY"), "wayland": os.environ.get("WAYLAND_DISPLAY"), "xvfb": os.environ.get("FAKE_XVFB")}}
-with records.open("a", encoding="utf-8") as handle:
-    handle.write(json.dumps(entry) + "\\n")
-
 def arg_value(flag):
     if flag in args:
         idx = args.index(flag)
@@ -104,7 +100,22 @@ def arg_value(flag):
             return args[idx + 1]
     return None
 
+execute_method = arg_value("-executeMethod")
+entry = {{"args": args, "display": os.environ.get("DISPLAY"), "wayland": os.environ.get("WAYLAND_DISPLAY"), "xvfb": os.environ.get("FAKE_XVFB")}}
+if execute_method == "TlProbeUrpSetup.Ensure":
+    project = Path(arg_value("-projectPath"))
+    setup_cs = project / "Assets/TlProbeUrpSetup/Editor/TlProbeUrpSetup.cs"
+    setup_exists = setup_cs.is_file()
+    setup_text = setup_cs.read_text(encoding="utf-8") if setup_exists else ""
+    manifest_data = json.loads((project / "Packages/manifest.json").read_text(encoding="utf-8"))
+    entry["setup_exists"] = setup_exists
+    entry["setup_source_has_comments"] = ("//" in setup_text) or ("/*" in setup_text)
+    entry["has_urp_dep"] = "com.unity.render-pipelines.universal" in manifest_data.get("dependencies", {{}})
+with records.open("a", encoding="utf-8") as handle:
+    handle.write(json.dumps(entry) + "\\n")
+
 log_path = arg_value("-logFile")
+fault = os.environ.get("FAKE_FAULT", "")
 if "-createProject" in args:
     project = Path(arg_value("-createProject"))
     (project / "ProjectSettings").mkdir(parents=True, exist_ok=True)
@@ -114,11 +125,35 @@ if "-createProject" in args:
         Path(log_path).write_text("created\\n", encoding="utf-8")
     sys.exit(0)
 
+if execute_method == "TlProbeUrpSetup.Ensure":
+    project = Path(arg_value("-projectPath"))
+    urp_dir = project / "Assets/TlProbeUrp"
+    urp_dir.mkdir(parents=True, exist_ok=True)
+    (urp_dir / "TlProbeUrp.asset").write_text("urp\\n", encoding="utf-8")
+    if fault == "urp_setup_exit":
+        if log_path:
+            Path(log_path).write_text("setup failed\\n", encoding="utf-8")
+        sys.exit(1)
+    if fault == "urp_setup_missing_marker":
+        if log_path:
+            Path(log_path).write_text("finished without marker\\n", encoding="utf-8")
+        sys.exit(0)
+    if fault == "urp_setup_warning":
+        if log_path:
+            Path(log_path).write_text("Assets/TlProbeUrpSetup/Editor/TlProbeUrpSetup.cs(10,5): warning CS0168: unused\\nTL-PROBE-URP ok asset=Assets/TlProbeUrp/TlProbeUrp.asset levels=6\\n", encoding="utf-8")
+        sys.exit(0)
+    if fault == "urp_setup_error_cs":
+        if log_path:
+            Path(log_path).write_text("Assets/TlProbeUrpSetup/Editor/TlProbeUrpSetup.cs(10,5): error CS0103: nope\\n", encoding="utf-8")
+        sys.exit(0)
+    if log_path:
+        Path(log_path).write_text("TL-PROBE-URP ok asset=Assets/TlProbeUrp/TlProbeUrp.asset levels=6\\n", encoding="utf-8")
+    sys.exit(0)
+
 mode = arg_value("-testPlatform")
 assemblies = arg_value("-assemblyNames") or ""
 xml_path = arg_value("-testResults")
 nographics = "-nographics" in args
-fault = os.environ.get("FAKE_FAULT", "")
 report_name = Path(xml_path).stem if xml_path else ""
 
 def build_cases():
@@ -212,6 +247,10 @@ if fault == "own_warning" and report_name == "EditMode":
     log_lines.append("Packages/com.tl.unity.ui/Runtime/Foo.cs(2,3): warning CS0168: unused")
 if fault == "packs_overflow_log" and report_name == "EditModePacks":
     log_lines.append("Tl: 53 test-only kinds from Foo are left out of the timeline kinds, because with them this project has 66 kinds and Tl allows 64.")
+if fault == "graphics_no_pipeline_log" and report_name == "EditModeGraphics":
+    log_lines.append("No Render Pipeline Asset is assigned, so cameras render nothing.")
+if fault == "graphics_null_device_log" and report_name == "EditModeGraphics":
+    log_lines.append("Renderer: Null Device")
 Path(log_path).write_text("\\n".join(log_lines) + "\\n", encoding="utf-8")
 sys.exit(0)
 """
@@ -324,6 +363,15 @@ class CheckUnityResultsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected an NUnit test-run"):
             check(tree.Element("other"), "EditMode", True, "0", scope="all")
 
+    def test_rejects_graphics_log_without_pipeline_or_device(self):
+        report = _make_report([(RECORD_CORE_TEST, "Passed", None), (GRAPHICS_TEST, "Passed", None)])
+        with self.assertRaisesRegex(ValueError, "no Render Pipeline Asset"):
+            check(report, "EditMode", False, "0", scope="graphics", graphics=True, log_text="No Render Pipeline Asset is assigned, so cameras render nothing.")
+        with self.assertRaisesRegex(ValueError, "Null graphics device"):
+            check(report, "EditMode", False, "0", scope="graphics", graphics=True, log_text="Renderer: Null Device")
+        with self.assertRaisesRegex(ValueError, "Null graphics device"):
+            check(report, "EditMode", False, "0", scope="graphics", graphics=True, log_text="Forcing GfxDevice: Null")
+
 
 class RunnerScriptTests(unittest.TestCase):
     def _run_runner(self, tmp, env_extra, args=(), include_xvfb=False):
@@ -357,11 +405,15 @@ class RunnerScriptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            primary = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))["dependencies"]
+            primary_manifest = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))
+            primary = primary_manifest["dependencies"]
             packs = json.loads((root / "probe-packs/Packages/manifest.json").read_text(encoding="utf-8"))["dependencies"]
             self.assertIn("com.tl.pack.stats", primary)
             self.assertIn("com.tl.pack.inventory", primary)
             self.assertIn("com.tl.unity.ui", primary)
+            self.assertIn("com.unity.render-pipelines.universal", primary)
+            self.assertNotIn("com.unity.render-pipelines.universal", primary_manifest["testables"])
+            self.assertNotIn("com.unity.render-pipelines.universal", packs)
             self.assertNotIn("com.tl.pack.motion", primary)
             self.assertNotIn("com.tl.pack.force", primary)
             self.assertNotIn("com.tl.pack.clock", primary)
@@ -369,16 +421,38 @@ class RunnerScriptTests(unittest.TestCase):
             for pack in ("clock", "force", "influence", "inventory", "motion", "stats"):
                 self.assertIn(f"com.tl.pack.{pack}", packs)
             self.assertNotIn("com.tl.unity.ui", packs)
-            test_calls = [c["args"] for c in calls if "-runTests" in c["args"]]
+            urp_indices = [idx for idx, c in enumerate(calls) if "-executeMethod" in c["args"]]
+            test_indices = [idx for idx, c in enumerate(calls) if "-runTests" in c["args"]]
+            self.assertEqual(1, len(urp_indices))
+            self.assertLess(urp_indices[0], test_indices[0])
+            urp_call = calls[urp_indices[0]]
+            self.assertIn("-batchmode", urp_call["args"])
+            self.assertIn("-nographics", urp_call["args"])
+            self.assertIn("-quit", urp_call["args"])
+            self.assertIn("TlProbeUrpSetup.Ensure", urp_call["args"])
+            self.assertTrue(urp_call["setup_exists"])
+            self.assertFalse(urp_call["setup_source_has_comments"])
+            self.assertTrue(urp_call["has_urp_dep"])
+            self.assertFalse((root / "probe/Assets/TlProbeUrpSetup").exists())
+            self.assertIn("UrpSetup exit=0 errorCS=0 errorBC=0 ownWarn=0 ok=1", result.stdout)
+            test_calls = [calls[idx]["args"] for idx in test_indices]
             self.assertEqual(5, len(test_calls))
             self.assertIn("-nographics", test_calls[0])
+            self.assertNotIn("-force-vulkan", test_calls[0])
             self.assertIn("!Tl.Unity.Record.Tests;!Tl.Pack.Inventory.Tests;!Tl.Pack.Stats.Tests", test_calls[0])
             self.assertNotIn("-nographics", test_calls[1])
+            if sys.platform.startswith("linux"):
+                self.assertIn("-force-vulkan", test_calls[1])
             self.assertIn("Tl.Unity.Record.Tests", test_calls[1])
             self.assertIn("-nographics", test_calls[2])
+            self.assertNotIn("-force-vulkan", test_calls[2])
             self.assertIn(str(root / "probe-packs"), test_calls[2])
             self.assertIn("Tl.Unity.Packs.Tests", test_calls[2][test_calls[2].index("-assemblyNames") + 1])
+            self.assertIn("-nographics", test_calls[3])
+            self.assertNotIn("-force-vulkan", test_calls[3])
             self.assertIn("PlayMode", test_calls[3])
+            self.assertIn("-nographics", test_calls[4])
+            self.assertNotIn("-force-vulkan", test_calls[4])
             self.assertIn("PlayModeUI", Path(test_calls[4][test_calls[4].index("-testResults") + 1]).name)
             self.assertIn("skipped=0", result.stdout)
             self.assertNotIn("skipped=1", result.stdout)
@@ -387,11 +461,17 @@ class RunnerScriptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, _ = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1"}, include_xvfb=True)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            urp_calls = [c for c in calls if "-executeMethod" in c["args"]]
+            self.assertEqual(1, len(urp_calls))
+            self.assertIsNone(urp_calls[0]["xvfb"])
+            self.assertIn("-nographics", urp_calls[0]["args"])
             test_calls = [c for c in calls if "-runTests" in c["args"]]
             self.assertEqual(5, len(test_calls))
             self.assertIsNone(test_calls[0]["xvfb"])
             self.assertEqual("1", test_calls[1]["xvfb"])
             self.assertNotIn("-nographics", test_calls[1]["args"])
+            if sys.platform.startswith("linux"):
+                self.assertIn("-force-vulkan", test_calls[1]["args"])
             self.assertIsNone(test_calls[1]["wayland"])
             self.assertIsNone(test_calls[2]["xvfb"])
             self.assertIsNone(test_calls[3]["xvfb"])
@@ -402,6 +482,7 @@ class RunnerScriptTests(unittest.TestCase):
             with self.subTest(graphics_mode=mode), tempfile.TemporaryDirectory() as tmp:
                 result, calls, _ = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": mode})
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
                 test_calls = [c["args"] for c in calls if "-runTests" in c["args"]]
                 self.assertEqual(4, len(test_calls))
                 self.assertIn("EditMode exit=0 errorCS=0 errorBC=0 ownWarn=0 total=6 passed=5 failed=0 skipped=1", result.stdout)
@@ -418,21 +499,25 @@ class RunnerScriptTests(unittest.TestCase):
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "0", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
+            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
             self.assertEqual(3, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "ui", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
+            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
             self.assertEqual(3, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "0", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
+            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
             self.assertEqual(2, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"}, args=("PlayMode",))
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
+            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
             self.assertEqual(2, len([c for c in calls if "-runTests" in c["args"]]))
 
     def test_deliberate_runner_failures(self):
@@ -446,14 +531,21 @@ class RunnerScriptTests(unittest.TestCase):
             ("failed_child", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "Failed(Child)"),
             ("missing_ui_editor", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "TlUiPackage.EditorTests"),
             ("missing_tl_packs", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "Tl.Unity.Packs.Tests"),
+            ("urp_setup_exit", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "UrpSetup exit=1"),
+            ("urp_setup_missing_marker", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "ok=0"),
+            ("urp_setup_warning", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "ownWarn=1"),
+            ("urp_setup_error_cs", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "errorCS=1"),
+            ("graphics_no_pipeline_log", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "no Render Pipeline Asset"),
+            ("graphics_null_device_log", {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"}, "Null graphics device"),
         )
         for fault, env_extra, expected in cases:
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as tmp:
                 env = dict(env_extra)
                 env["FAKE_FAULT"] = fault
-                result, _, _ = self._run_runner(tmp, env)
+                result, _, root = self._run_runner(tmp, env)
                 self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
                 self.assertIn(expected, result.stdout + result.stderr)
+                self.assertFalse((root / "probe/Assets/TlProbeUrpSetup").exists())
 
     def test_rejects_invalid_env_values(self):
         for env_extra in ({"TL_UNITY_PACKS": "bad"}, {"TL_UNITY_UI": "2"}, {"TL_UNITY_GRAPHICS": "bad"}):

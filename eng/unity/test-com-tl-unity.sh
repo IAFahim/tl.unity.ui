@@ -44,6 +44,19 @@ elif [ "$graphics_mode" = 1 ]; then
 else
   graphics=0
 fi
+graphics_args=()
+if [ "$windows" = 1 ]; then
+  graphics_args=(-force-d3d11)
+elif [ "$(uname -s)" = Linux ]; then
+  graphics_args=(-force-vulkan)
+fi
+urp_setup_dir=""
+cleanup_urp_setup() {
+  if [ -n "${urp_setup_dir:-}" ]; then
+    rm -rf "$urp_setup_dir" "$urp_setup_dir.meta"
+  fi
+}
+trap cleanup_urp_setup EXIT
 split_packs=0
 primary_packs="$packs"
 primary_ui="$ui"
@@ -71,13 +84,14 @@ check_not_open() {
   fi
 }
 prepare_probe() {
-  local target_probe="$1" probe_packs="$2" probe_ui="$3" create_log="$4"
+  local target_probe="$1" probe_packs="$2" probe_ui="$3" create_log="$4" include_urp="$5"
   check_not_open "$target_probe"
+  rm -rf "$target_probe/Assets/TlProbeUrpSetup" "$target_probe/Assets/TlProbeUrpSetup.meta"
   if [ ! -f "$target_probe/ProjectSettings/ProjectVersion.txt" ]; then
     rm -rf "$target_probe"
     "$unity" -batchmode -nographics -quit -createProject "$(native "$target_probe")" -logFile "$(native "$create_log")" || { echo "project creation failed: $create_log" >&2; exit 1; }
   fi
-  local platform="" packages="" testables='"com.tl.unity"' manifest name
+  local platform="" packages="" urp="" testables='"com.tl.unity"' manifest name
   local -a manifests=()
   case "$probe_packs" in
     0) ;;
@@ -92,6 +106,9 @@ prepare_probe() {
     packages="$packages    \"$name\": \"file:$(native "$(dirname "$manifest")")\","$'\n'
     testables="$testables, \"$name\""
   done
+  if [ "$include_urp" = 1 ]; then
+    urp=$'    "com.unity.render-pipelines.universal": "17.7.0",\n'
+  fi
   if [ "$(uname -s)" = Linux ]; then
     platform=$',\n    "com.unity.sdk.linux-x86_64": "1.1.1",\n    "com.unity.toolchain.linux-x86_64-linux": "1.1.1"'
   fi
@@ -103,7 +120,7 @@ ${packages}    "com.unity.burst": "1.8.25",
     "com.unity.collections": "6.7.0",
     "com.unity.entities": "6.7.0",
     "com.unity.entities.graphics": "7.0.0",
-    "com.unity.test-framework": "1.6.0",
+${urp}    "com.unity.test-framework": "1.6.0",
     "com.unity.test-framework.performance": "6.7.0"$platform
   },
   "testables": [$testables]
@@ -111,10 +128,140 @@ ${packages}    "com.unity.burst": "1.8.25",
 JSON
   rm -rf "$target_probe/Library/BurstCache"
 }
+ensure_urp() {
+  local target_probe="$1" setup_log="$2" code errors burst own_warnings ok
+  urp_setup_dir="$target_probe/Assets/TlProbeUrpSetup"
+  rm -rf "$urp_setup_dir" "$urp_setup_dir.meta"
+  mkdir -p "$urp_setup_dir/Editor"
+  cat > "$urp_setup_dir/Editor/TlProbeUrpSetup.cs" <<'CS'
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+public static class TlProbeUrpSetup
+{
+    const string FolderName = "TlProbeUrp";
+    const string FolderPath = "Assets/" + FolderName;
+    const string RendererPath = FolderPath + "/TlProbeUrpRenderer.asset";
+    const string PipelinePath = FolderPath + "/TlProbeUrp.asset";
+
+    static bool IsValidUrp(RenderPipelineAsset asset)
+    {
+        return asset is UniversalRenderPipelineAsset urp
+            && urp.rendererDataList.Length > 0
+            && urp.rendererDataList[0] != null;
+    }
+
+    static UniversalRenderPipelineAsset LoadOrCreatePipeline()
+    {
+        if (IsValidUrp(GraphicsSettings.defaultRenderPipeline))
+            return (UniversalRenderPipelineAsset)GraphicsSettings.defaultRenderPipeline;
+        if (!AssetDatabase.IsValidFolder(FolderPath))
+            AssetDatabase.CreateFolder("Assets", FolderName);
+        var pipeline = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
+        if (IsValidUrp(pipeline))
+            return pipeline;
+        if (pipeline != null)
+            AssetDatabase.DeleteAsset(PipelinePath);
+        var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
+        if (renderer == null)
+        {
+            if (File.Exists(Path.Combine(Application.dataPath, FolderName, "TlProbeUrpRenderer.asset")))
+                throw new IOException("Could not load existing URP renderer at " + RendererPath + ".");
+            renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
+            AssetDatabase.CreateAsset(renderer, RendererPath);
+        }
+        if (File.Exists(Path.Combine(Application.dataPath, FolderName, "TlProbeUrp.asset")))
+            throw new IOException("Could not load existing URP pipeline at " + PipelinePath + ".");
+        pipeline = UniversalRenderPipelineAsset.Create(renderer);
+        AssetDatabase.CreateAsset(pipeline, PipelinePath);
+        return pipeline;
+    }
+
+    public static void Ensure()
+    {
+        var pipeline = LoadOrCreatePipeline();
+        if (!IsValidUrp(pipeline))
+            throw new InvalidOperationException("Failed to create a valid UniversalRenderPipelineAsset.");
+        if (!IsValidUrp(GraphicsSettings.defaultRenderPipeline))
+            GraphicsSettings.defaultRenderPipeline = pipeline;
+        var levels = QualitySettings.names.Length;
+        var originalLevel = QualitySettings.GetQualityLevel();
+        try
+        {
+            for (var level = 0; level < levels; level++)
+            {
+                if (IsValidUrp(QualitySettings.GetRenderPipelineAssetAt(level)))
+                    continue;
+                QualitySettings.SetQualityLevel(level, false);
+                QualitySettings.renderPipeline = pipeline;
+            }
+        }
+        finally
+        {
+            if (originalLevel >= 0 && originalLevel < levels)
+                QualitySettings.SetQualityLevel(originalLevel, false);
+        }
+        var graphicsSettings = GraphicsSettings.GetGraphicsSettings();
+        if (graphicsSettings != null)
+            EditorUtility.SetDirty(graphicsSettings);
+        var qualitySettings = QualitySettings.GetQualitySettings();
+        if (qualitySettings != null)
+            EditorUtility.SetDirty(qualitySettings);
+        AssetDatabase.SaveAssets();
+        if (!IsValidUrp(GraphicsSettings.defaultRenderPipeline))
+            throw new InvalidOperationException("GraphicsSettings.defaultRenderPipeline is not a valid UniversalRenderPipelineAsset.");
+        try
+        {
+            for (var level = 0; level < levels; level++)
+            {
+                var levelPipeline = QualitySettings.GetRenderPipelineAssetAt(level);
+                if (!IsValidUrp(levelPipeline))
+                    throw new InvalidOperationException("Quality level " + level + " has no valid UniversalRenderPipelineAsset.");
+                QualitySettings.SetQualityLevel(level, false);
+                if (!IsValidUrp(GraphicsSettings.currentRenderPipeline) || GraphicsSettings.currentRenderPipeline != levelPipeline)
+                    throw new InvalidOperationException("Quality level " + level + " did not activate its UniversalRenderPipelineAsset.");
+            }
+        }
+        finally
+        {
+            if (originalLevel >= 0 && originalLevel < levels)
+                QualitySettings.SetQualityLevel(originalLevel, false);
+        }
+        if (!IsValidUrp(GraphicsSettings.currentRenderPipeline))
+            throw new InvalidOperationException("GraphicsSettings.currentRenderPipeline is not a valid UniversalRenderPipelineAsset.");
+        if (Shader.Find("Universal Render Pipeline/Unlit") == null)
+            throw new InvalidOperationException("Shader 'Universal Render Pipeline/Unlit' was not found.");
+        Debug.Log("TL-PROBE-URP ok asset=" + AssetDatabase.GetAssetPath(GraphicsSettings.currentRenderPipeline) + " levels=" + levels);
+    }
+}
+CS
+  "$unity" -batchmode -nographics -quit -projectPath "$(native "$target_probe")" -executeMethod TlProbeUrpSetup.Ensure -logFile "$(native "$setup_log")"
+  code=$?
+  rm -rf "$urp_setup_dir" "$urp_setup_dir.meta"
+  urp_setup_dir=""
+  errors="$(grep -c 'error CS' "$setup_log" 2>/dev/null || true)"
+  burst="$(grep -cE 'error BC[0-9]+' "$setup_log" 2>/dev/null || true)"
+  own_warnings="$(grep -cE '(Packages[/\\]com\.tl\.|Assets[/\\](Tl Generated|TlProbeUrpSetup)[/\\]).*warning [A-Z]+[0-9]+' "$setup_log" 2>/dev/null || true)"
+  ok="$(grep -c 'TL-PROBE-URP ok ' "$setup_log" 2>/dev/null || true)"
+  echo "UrpSetup exit=$code errorCS=${errors:-0} errorBC=${burst:-0} ownWarn=${own_warnings:-0} ok=${ok:-0}"
+  if [ "$code" -ne 0 ] || [ "${errors:-0}" -ne 0 ] || [ "${burst:-0}" -ne 0 ] || [ "${own_warnings:-0}" -ne 0 ] || [ "${ok:-0}" -eq 0 ]; then
+    grep -E 'error CS|error BC[0-9]+|warning [A-Z]+[0-9]+|Failed|Exception' "$setup_log" 2>/dev/null | sort -u | head -20 >&2 || true
+    echo "last lines of $setup_log:" >&2
+    sed '/^[[:space:]]*$/d' "$setup_log" 2>/dev/null | tail -n 25 >&2 || true
+    exit 1
+  fi
+}
 mkdir -p "$out"
-prepare_probe "$probe" "$primary_packs" "$primary_ui" "$out/create.log"
+prepare_probe "$probe" "$primary_packs" "$primary_ui" "$out/create.log" 1
 if [ "$split_packs" = 1 ] && [ "$need_edit" = 1 ]; then
-  prepare_probe "$packs_probe" 1 0 "$out/create-packs.log"
+  prepare_probe "$packs_probe" 1 0 "$out/create-packs.log" 0
+fi
+if [ "$graphics" = 1 ] && [ "$need_edit" = 1 ]; then
+  ensure_urp "$probe" "$out/urp-setup.log"
 fi
 status=0
 run_tests() {
@@ -124,16 +271,16 @@ run_tests() {
   rm -f "$xml"
   if [ "$use_graphics" = 1 ]; then
     if [ "$graphics_wrapper" = xvfb-run ]; then
-      env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x720x24" "$unity" -batchmode -projectPath "$(native "$target_probe")" -runTests -testPlatform "$mode" "$@" -testResults "$(native "$xml")" -logFile "$(native "$log")"
+      env -u WAYLAND_DISPLAY xvfb-run -a -s "-screen 0 1280x720x24 -nolisten tcp" "$unity" -batchmode ${graphics_args[@]+"${graphics_args[@]}"} -projectPath "$(native "$target_probe")" -runTests -testPlatform "$mode" "$@" -testResults "$(native "$xml")" -logFile "$(native "$log")"
     else
-      "$unity" -batchmode -projectPath "$(native "$target_probe")" -runTests -testPlatform "$mode" "$@" -testResults "$(native "$xml")" -logFile "$(native "$log")"
+      "$unity" -batchmode ${graphics_args[@]+"${graphics_args[@]}"} -projectPath "$(native "$target_probe")" -runTests -testPlatform "$mode" "$@" -testResults "$(native "$xml")" -logFile "$(native "$log")"
     fi
   else
     "$unity" -batchmode -nographics -projectPath "$(native "$target_probe")" -runTests -testPlatform "$mode" "$@" -testResults "$(native "$xml")" -logFile "$(native "$log")"
   fi
   code=$?
   errors="$(grep -c 'error CS' "$log" 2>/dev/null || true)"
-  burst="$(grep -icE 'error BC[0-9]+' "$log" 2>/dev/null || true)"
+  burst="$(grep -cE 'error BC[0-9]+' "$log" 2>/dev/null || true)"
   own_warnings="$(grep -cE '(Packages[/\\]com\.tl\.|Assets[/\\]Tl Generated[/\\]).*warning [A-Z]+[0-9]+' "$log" 2>/dev/null || true)"
   run="$(grep -m1 -o '<test-run [^>]*>' "$xml" 2>/dev/null || true)"
   attr() { local value; value="$(printf '%s' "$run" | sed -n "s/.* $1=\"\([0-9]*\)\".*/\1/p")"; echo "${value:-0}"; }

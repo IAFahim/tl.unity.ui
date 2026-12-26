@@ -84,6 +84,11 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
         if scope == "graphics":
             if not graphics:
                 raise ValueError("EditMode graphics scope requires graphics enabled")
+            if log_text:
+                if "No Render Pipeline Asset is assigned" in log_text:
+                    raise ValueError("EditMode graphics log reported no Render Pipeline Asset assigned")
+                if "Renderer: Null Device" in log_text or "Forcing GfxDevice: Null" in log_text:
+                    raise ValueError("EditMode graphics log ran on a Null graphics device")
             if GRAPHICS_TEST not in passed:
                 raise ValueError(f"EditMode graphics scope missing passing {GRAPHICS_TEST}")
             if RECORD_CORE_TEST not in passed:
