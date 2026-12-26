@@ -38,12 +38,34 @@ namespace TlUi.Editor
             return slots;
         }
 
+        static bool HasTlContent(TimelineAsset timeline)
+            => timeline != null && (TlInspectorModel.TlTracks(timeline) > 0 || TlDirectorTimelines.Markers(timeline).Any());
+
+        static HashSet<TimelineAsset> ExportedTimelines(IReadOnlyList<GameObject> roots, IReadOnlyList<string> timelines)
+        {
+            var names = new HashSet<string>(timelines, StringComparer.Ordinal);
+            var exported = new HashSet<TimelineAsset>();
+            var byName = new Dictionary<string, TimelineAsset>(StringComparer.Ordinal);
+            foreach (var director in roots.SelectMany(root => root.GetComponentsInChildren<PlayableDirector>(true)).Distinct())
+                foreach (var timeline in TlInspectorModel.Plays(director, director.GetComponent<TlAlsoPlays>()))
+                {
+                    if (!HasTlContent(timeline) || !names.Contains(timeline.name))
+                        continue;
+                    if (byName.TryGetValue(timeline.name, out var existing) && existing != timeline)
+                        throw new InvalidOperationException("Tl: two timelines are named " + timeline.name + "; rename one before exporting.");
+                    byName[timeline.name] = timeline;
+                    exported.Add(timeline);
+                }
+            return exported;
+        }
+
         internal static string ScreenJson(IReadOnlyList<GameObject> roots, IReadOnlyList<string> timelines)
         {
             var hosts = roots.SelectMany(root => root.GetComponentsInChildren<TlUiTimelines>(true)).Distinct().ToArray();
             var panels = roots.SelectMany(root => root.GetComponentsInChildren<TlUiPanel>(true)).Distinct().ToArray();
             if (hosts.Length == 0 && panels.Length == 0)
                 return null;
+            var exported = ExportedTimelines(roots, timelines);
             var screens = new List<object>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var linked = new HashSet<TlUiPanel>();
@@ -53,7 +75,7 @@ namespace TlUi.Editor
                     throw new InvalidOperationException("Tl UI: give each screen director a unique name before exporting: " + host.name);
                 var slots = Slots(host);
                 foreach (var slot in slots)
-                    if (slot != null && !timelines.Contains(slot.name))
+                    if (slot != null && !exported.Contains(slot))
                         throw new InvalidOperationException("Tl UI: " + host.name + " uses " + slot.name + " outside the exported Tl project. Check its tracks.");
                 if (host.TargetNames.Count > TlUiTimelines.MostTargetNames || host.TargetNames.Any(name => !TlUiTimelines.TargetNameFits(name)))
                     throw new InvalidOperationException("Tl UI: " + host.name + " needs at most " + TlUiTimelines.MostTargetNames + " targets. " + TlUiTimelines.TargetNameTooLong);
