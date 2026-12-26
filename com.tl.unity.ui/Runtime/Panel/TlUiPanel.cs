@@ -60,12 +60,14 @@ namespace TlUi
         {
             public readonly TlUiPanel Panel;
             readonly Entity _host;
+            readonly uint _lifetime;
             readonly bool _legacy;
             readonly bool _onlyScreenHost;
 
             public EventRecipient(TlUiPanel panel, Entity host, bool legacy, bool onlyScreenHost)
             {
                 Panel = panel;
+                _lifetime = panel._lifetime;
                 _host = host;
                 _legacy = legacy;
                 _onlyScreenHost = onlyScreenHost;
@@ -74,7 +76,7 @@ namespace TlUi
             public bool Accepts(Entity source, bool focus, bool screenHost) =>
                 _legacy || source == _host || (!focus && _onlyScreenHost && !screenHost);
 
-            public bool IsReady(World world) => Panel != null && Panel._boundWorld == world && Panel._resolvedRoot != null;
+            public bool IsReady(World world) => Panel != null && Panel._lifetime == _lifetime && Panel._boundWorld == world && world.IsCreated && Panel._resolvedRoot != null;
         }
 
         [Tooltip("The Panel Renderer this component drives. Filled in when the component is added next to it.")]
@@ -130,6 +132,7 @@ namespace TlUi
         readonly Dictionary<string, string[]> _revealPrefixes = new Dictionary<string, string[]>();
         readonly ElementClasses _classes = new ElementClasses();
         readonly HashSet<VisualTreeAsset> _templatesWarnedAbout = new HashSet<VisualTreeAsset>();
+        uint _lifetime;
         World _boundWorld;
         EntityQuery _switchesQuery;
         EntityQuery _channelsQuery;
@@ -1219,6 +1222,7 @@ namespace TlUi
 
         void StopReceivingEvents()
         {
+            _lifetime++;
             _pendingFocus.Clear();
             if (_eventDelivery == Entity.Null)
                 return;
@@ -1277,7 +1281,7 @@ namespace TlUi
             }
         }
 
-        void DeliverEvents(in EventRecipient recipient)
+        void DeliverEvents(in EventRecipient recipient, World world)
         {
             var panel = recipient.Panel;
             foreach (var raised in _frameEvents)
@@ -1286,7 +1290,11 @@ namespace TlUi
                     continue;
                 foreach (var reaction in panel.Signals)
                     if (reaction.Code == raised.Code)
+                    {
                         panel.React(reaction);
+                        if (!recipient.IsReady(world))
+                            return;
+                    }
             }
             foreach (var raised in _frameEvents)
                 if (raised.Focus && recipient.Accepts(raised.Source, true, false))
@@ -1326,7 +1334,7 @@ namespace TlUi
             DrainFocus(entities);
             foreach (var recipient in _eventRecipients)
                 if (recipient.IsReady(world))
-                    DeliverEvents(recipient);
+                    DeliverEvents(recipient, world);
             _eventRecipients.Clear();
         }
 

@@ -591,6 +591,63 @@ namespace TlUiPackage.Tests
             throw new System.MissingFieldException(name);
         }
 
+        [UnityTest]
+        public IEnumerator RebindingInsideASignalEndsTheOldBatch()
+        {
+            using var destination = new World("Next screen");
+            var manager = destination.EntityManager;
+            var host = manager.CreateEntity(typeof(UiTimelineSlot), typeof(UiCommandInbox));
+            manager.AddBuffer<TimelineEvent<UiSignal>>(host);
+            yield return BuildScreen(panel =>
+            {
+                var change = new UiSignalReaction { Code = 9, Do = UiCommandAction.InvokeEvent };
+                change.OnSignal.AddListener(() => panel.Bind(destination));
+                panel.Signals.Add(change);
+                panel.Signals.Add(new UiSignalReaction { Code = 10, Do = UiCommandAction.SendToGame, GameCode = 53 });
+            }, root => { });
+            var signals = _world.EntityManager.AddBuffer<TimelineEvent<UiSignal>>(_host);
+            signals.Raise(9);
+            signals.Raise(10);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, manager.GetBuffer<UiCommandInbox>(host).Length);
+            manager.GetBuffer<TimelineEvent<UiSignal>>(host).Raise(10);
+            yield return null;
+            yield return null;
+            var inbox = manager.GetBuffer<UiCommandInbox>(host);
+            Assert.AreEqual(1, inbox.Length);
+            Assert.AreEqual(53, inbox[0].Code);
+        }
+
+        [UnityTest]
+        public IEnumerator DisablingDuringASignalEndsEvenAnImmediatelyRestartedBatch()
+        {
+            var calls = 0;
+            yield return BuildScreen(panel =>
+            {
+                var disable = new UiSignalReaction { Code = 9, Do = UiCommandAction.InvokeEvent };
+                disable.OnSignal.AddListener(() =>
+                {
+                    panel.enabled = false;
+                    panel.enabled = true;
+                });
+                panel.Signals.Add(disable);
+                var next = new UiSignalReaction { Code = 10, Do = UiCommandAction.InvokeEvent };
+                next.OnSignal.AddListener(() => calls++);
+                panel.Signals.Add(next);
+            }, root => { });
+            var signals = _world.EntityManager.AddBuffer<TimelineEvent<UiSignal>>(_host);
+            signals.Raise(9);
+            signals.Raise(10);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, calls);
+            _world.EntityManager.GetBuffer<TimelineEvent<UiSignal>>(_host).Raise(10);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, calls);
+        }
+
         [Test]
         public void ABufferListClearsWhenItsOnlyDefaultSourceDisappears()
         {
