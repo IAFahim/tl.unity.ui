@@ -538,6 +538,47 @@ namespace TlUiPackage.Tests
             }
         }
 
+        static EntityQuery[] Queries(TlUiPanel panel, TestSettingsView view, TestBufferRows rows) => new[]
+        {
+            Query(panel, "_switchesQuery"), Query(panel, "_channelsQuery"), Query(panel, "_signalsQuery"),
+            Query(panel, "_focusQuery"), Query(panel, "_hostsQuery"), Query(view, "_singletonQuery"), Query(rows, "_ownerQuery")
+        };
+
+        [UnityTest]
+        public IEnumerator CancelledScreensCanSendCommandsWithoutOwningQueries()
+        {
+            _world = new World("Persistent UI");
+            var manager = _world.EntityManager;
+            _host = manager.CreateEntity();
+            manager.AddBuffer<UiCommandInbox>(_host);
+            manager.AddBuffer<UiTimelineSlot>(_host).Add(new UiTimelineSlot { Timeline = new TlTimeline { Asset = new TlAssetId(1, 2, 3, 4) } });
+            manager.AddBuffer<TimelineRequest>(_host);
+            for (var cycle = 0; cycle < 3; cycle++)
+            {
+                _screen = new GameObject("Cancelled screen");
+                _screen.SetActive(false);
+                var panel = _screen.AddComponent<TlUiPanel>();
+                var view = _screen.AddComponent<TestSettingsView>();
+                var rows = _screen.AddComponent<TestBufferRows>();
+                panel.Bind(_world);
+                view.Bind(_world);
+                rows.Bind(_world);
+                Assert.AreSame(_world, panel.BoundWorld);
+                Assert.AreSame(_world, view.BoundWorld);
+                Assert.AreSame(_world, rows.BoundWorld);
+                CollectionAssert.AreEqual(new EntityQuery[7], Queries(panel, view, rows));
+                panel.SendToGame(10 + cycle, 0, 0);
+                panel.RequestTimeline(UiTimelineVerb.Play, 0);
+                Assert.AreEqual(10 + cycle, manager.GetBuffer<UiCommandInbox>(_host)[cycle].Code);
+                Assert.AreEqual(cycle + 1, manager.GetBuffer<TimelineRequest>(_host).Length);
+                CollectionAssert.AreEqual(new EntityQuery[7], Queries(panel, view, rows));
+                Object.Destroy(_screen);
+                yield return null;
+                Assert.IsTrue(_screen == null);
+                Assert.IsTrue(manager.Exists(_host));
+            }
+        }
+
         [UnityTest]
         public IEnumerator ScreenQueriesSurviveReuseAndReleaseOnTeardown()
         {
@@ -548,6 +589,8 @@ namespace TlUiPackage.Tests
                 for (var cycle = 0; cycle < 3; cycle++)
                 {
                     _screen = new GameObject("Bound screen");
+                    if (cycle != 0)
+                        _screen.SetActive(false);
                     var panel = _screen.AddComponent<TlUiPanel>();
                     var view = _screen.AddComponent<TestSettingsView>();
                     var rows = _screen.AddComponent<TestBufferRows>();
@@ -559,20 +602,29 @@ namespace TlUiPackage.Tests
                     }
 
                     BindAll(first);
-                    var initial = Queries();
-                    EntityQuery[] Queries() => new[] { Query(panel, "_switchesQuery"), Query(panel, "_channelsQuery"),
-                        Query(panel, "_signalsQuery"), Query(panel, "_focusQuery"), Query(panel, "_hostsQuery"),
-                        Query(view, "_singletonQuery"), Query(rows, "_ownerQuery") };
-
+                    if (cycle != 0)
+                    {
+                        using (var expired = new World("Cancelled UI"))
+                            BindAll(expired);
+                        BindAll(second);
+                        BindAll(first);
+                        CollectionAssert.AreEqual(new EntityQuery[7], Queries(panel, view, rows));
+                        _screen.SetActive(true);
+                    }
+                    var initial = Queries(panel, view, rows);
+                    foreach (var query in initial)
+                        Assert.IsTrue(first.EntityManager.IsQueryValid(query));
                     for (var index = 0; index < 10; index++)
                         BindAll(first);
                     _screen.SetActive(false);
                     _screen.SetActive(true);
-                    CollectionAssert.AreEqual(initial, Queries());
+                    CollectionAssert.AreEqual(initial, Queries(panel, view, rows));
                     BindAll(second);
                     foreach (var query in initial)
                         Assert.IsFalse(first.EntityManager.IsQueryValid(query));
-                    var current = Queries();
+                    var current = Queries(panel, view, rows);
+                    foreach (var query in current)
+                        Assert.IsTrue(second.EntityManager.IsQueryValid(query));
                     if (cycle == 2)
                         second.Dispose();
                     Object.Destroy(_screen);

@@ -13,6 +13,8 @@ namespace TlUi
         readonly PropertyPath _pathToData = new PropertyPath(nameof(TlUiValue<T>.Value));
         World _boundWorld;
         EntityQuery _singletonQuery;
+        bool _hasQuery;
+        bool _awake;
         bool _anythingShown;
 
         public object Source => _shown;
@@ -32,14 +34,23 @@ namespace TlUi
                 return;
             DisposeQuery();
             _boundWorld = world;
-            _singletonQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadWrite<T>());
+            EnsureQuery();
+        }
+
+        void EnsureQuery()
+        {
+            if (!_awake || _hasQuery || _boundWorld == null || !_boundWorld.IsCreated)
+                return;
+            _singletonQuery = _boundWorld.EntityManager.CreateEntityQuery(ComponentType.ReadWrite<T>());
+            _hasQuery = true;
         }
 
         void DisposeQuery()
         {
-            if (_boundWorld != null && _boundWorld.IsCreated)
+            if (_hasQuery && _boundWorld != null && _boundWorld.IsCreated)
                 _singletonQuery.Dispose();
             _singletonQuery = default;
+            _hasQuery = false;
         }
 
         protected virtual void OnDestroy() => DisposeQuery();
@@ -47,12 +58,12 @@ namespace TlUi
         bool BoundWorldIsUsable()
         {
             if (_boundWorld != null && _boundWorld.IsCreated)
-                return true;
+                return _hasQuery;
             var defaultWorld = World.DefaultGameObjectInjectionWorld;
             if (defaultWorld == null || !defaultWorld.IsCreated)
                 return false;
             Bind(defaultWorld);
-            return true;
+            return _hasQuery;
         }
 
         static unsafe bool SameBytes(T first, T second) => UnsafeUtility.MemCmp(&first, &second, UnsafeUtility.SizeOf<T>()) == 0;
@@ -60,6 +71,8 @@ namespace TlUi
         protected virtual void Awake()
         {
             PropertyBag.Register(new TlUiValuePropertyBag<T>());
+            _awake = true;
+            EnsureQuery();
         }
 
         protected virtual void Update()
