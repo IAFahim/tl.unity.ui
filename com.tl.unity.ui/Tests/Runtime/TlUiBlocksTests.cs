@@ -299,6 +299,32 @@ namespace TlUiPackage.Tests
                 Debug.Log("PointerOverUi: screen " + Screen.width + "x" + Screen.height + ", corner " + corner.worldBound + ", mouse " + mouse.position.ReadValue());
                 Assert.IsTrue(_world.EntityManager.GetComponentData<UiInputState>(_host).PointerOverUi, "the pointer over a button near the top-left corner is over UI (screen y is flipped into panel space)");
 
+                var manager = _world.EntityManager;
+                var previous = _host;
+                manager.SetEnabled(previous, false);
+                _host = manager.CreateEntity(typeof(UiInputState), typeof(UiTimelineSlot), typeof(UiCommandInbox));
+                yield return Frames(2);
+                Assert.IsFalse(manager.GetComponentData<UiInputState>(previous).PointerOverUi);
+                Assert.IsTrue(manager.GetComponentData<UiInputState>(_host).PointerOverUi);
+                _panel.enabled = false;
+                Assert.IsFalse(manager.GetComponentData<UiInputState>(_host).PointerOverUi);
+                _panel.enabled = true;
+                yield return Frames(2);
+                Assert.IsTrue(manager.GetComponentData<UiInputState>(_host).PointerOverUi);
+
+                using (var replacement = new World("Same pointer"))
+                {
+                    var next = replacement.EntityManager.CreateEntity(typeof(UiInputState), typeof(UiTimelineSlot), typeof(UiCommandInbox));
+                    _panel.Bind(replacement);
+                    Assert.IsFalse(manager.GetComponentData<UiInputState>(_host).PointerOverUi);
+                    yield return Frames(2);
+                    Assert.IsTrue(replacement.EntityManager.GetComponentData<UiInputState>(next).PointerOverUi);
+                    _panel.Bind(_world);
+                    Assert.IsFalse(replacement.EntityManager.GetComponentData<UiInputState>(next).PointerOverUi);
+                    yield return Frames(2);
+                    Assert.IsTrue(manager.GetComponentData<UiInputState>(_host).PointerOverUi);
+                }
+
                 var emptySpot = new Vector2(corner.worldBound.xMax + 200f, corner.worldBound.yMax + 200f);
                 Assert.IsTrue(layout.worldBound.Contains(emptySpot), "the empty spot lies inside the layout container (" + layout.worldBound + ")");
                 PointAt(emptySpot);
@@ -372,6 +398,26 @@ namespace TlUiPackage.Tests
             yield return Frames(2);
             Assert.IsTrue(_panel.SomeoneIsTyping(), "focus in a TextField counts as typing, so hotkeys are ignored");
             Assert.IsTrue(_world.EntityManager.GetComponentData<UiInputState>(_host).Typing, "UiInputState tells Burst gameplay the player is typing");
+            var other = new GameObject("Shared input");
+            try
+            {
+                other.SetActive(false);
+                var renderer = other.AddComponent<PanelRenderer>();
+                renderer.panelSettings = PanelSettingsWithEmptyTheme();
+                var panel = other.AddComponent<TlUiPanel>();
+                panel.Panel = renderer;
+                panel.Bind(_world);
+                other.SetActive(true);
+                yield return Frames(3);
+                Assert.IsNotNull(panel.Root);
+                Assert.IsTrue(_world.EntityManager.GetComponentData<UiInputState>(_host).Typing);
+                panel.enabled = false;
+                Assert.IsTrue(_world.EntityManager.GetComponentData<UiInputState>(_host).Typing);
+            }
+            finally
+            {
+                Object.Destroy(other);
+            }
             nameField.value = "Ada";
             using (var cancel = NavigationCancelEvent.GetPooled())
             {
@@ -386,6 +432,12 @@ namespace TlUiPackage.Tests
             Assert.AreEqual(1, texts.Length, "TlSendText sends the new text once");
             Assert.AreEqual(50, texts[0].Code);
             Assert.AreEqual("Ada", texts[0].Text.ToString());
+            nameField.Focus();
+            yield return Frames(2);
+            Assert.IsTrue(_world.EntityManager.GetComponentData<UiInputState>(_host).Typing);
+            Object.Destroy(_panel);
+            yield return Frames(2);
+            Assert.IsFalse(_world.EntityManager.GetComponentData<UiInputState>(_host).Typing);
             CollectionAssert.AreEqual(new[] { (52, 0), (51, 2) }, Inbox(), "Cancel (Escape, gamepad East) bubbles to the screen's Cancel command; a dropdown sends its index");
         }
 

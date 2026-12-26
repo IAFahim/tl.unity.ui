@@ -159,7 +159,7 @@ namespace TlUi
         bool _someListTakesDrops;
         bool _listsWaitForTargetNames;
         UiInputState _shownInput;
-        bool _inputReported;
+        Entity _inputHost;
 
         public World BoundWorld => _boundWorld;
 
@@ -262,6 +262,7 @@ namespace TlUi
         {
             if (_boundWorld != world)
             {
+                ReleaseInput();
                 StopReceivingEvents();
                 DisposeQueries();
                 _boundWorld = world;
@@ -627,16 +628,45 @@ namespace TlUi
             return picked != null && picked != _resolvedRoot && _resolvedRoot.Contains(picked);
         }
 
-        void ReportInputStateFromLastLayout()
+        void PublishInput(Entity host)
         {
+            var entities = _boundWorld.EntityManager;
+            if (!entities.HasComponent<UiInputState>(host))
+                return;
+            var combined = default(UiInputState);
+            foreach (var panel in PanelsEnabledNow)
+            {
+                if (panel._boundWorld != _boundWorld || panel._inputHost != host)
+                    continue;
+                combined.PointerOverUi |= panel._shownInput.PointerOverUi;
+                combined.Typing |= panel._shownInput.Typing;
+            }
+            entities.SetComponentData(host, combined);
+        }
+
+        void ReleaseInput()
+        {
+            var previous = _inputHost;
+            _inputHost = Entity.Null;
+            if (previous != Entity.Null && _boundWorld != null && _boundWorld.IsCreated)
+                PublishInput(previous);
+        }
+
+        void ReportInputStateFromLastLayout(Entity host)
+        {
+            if (_inputHost != host)
+                ReleaseInput();
+            if (host == Entity.Null || !_boundWorld.EntityManager.HasComponent<UiInputState>(host))
+            {
+                _inputHost = Entity.Null;
+                return;
+            }
             var latest = new UiInputState { PointerOverUi = PointerIsOverUi(), Typing = SomeoneIsTyping() };
-            if (latest.PointerOverUi == _shownInput.PointerOverUi && latest.Typing == _shownInput.Typing && _inputReported)
+            if (_inputHost == host && latest.PointerOverUi == _shownInput.PointerOverUi && latest.Typing == _shownInput.Typing)
                 return;
-            if (!TryFindHostQuietly(out var host) || !_boundWorld.EntityManager.HasComponent<UiInputState>(host))
-                return;
-            _boundWorld.EntityManager.SetComponentData(host, latest);
+            _inputHost = host;
             _shownInput = latest;
-            _inputReported = true;
+            PublishInput(host);
         }
 
         public void SendRowClick(int list, int row)
@@ -1431,6 +1461,7 @@ namespace TlUi
         {
             StopPreview();
             PanelsEnabledNow.Remove(this);
+            ReleaseInput();
             StopReceivingEvents();
             StopListeningToHotkeys();
             if (Panel != null && _onUiReloaded != null)
@@ -1450,9 +1481,12 @@ namespace TlUi
         void Update()
         {
             if (_resolvedRoot == null || !BoundWorldIsUsable())
+            {
+                ReleaseInput();
                 return;
-            ReportInputStateFromLastLayout();
+            }
             TryFindHostQuietly(out var host);
+            ReportInputStateFromLastLayout(host);
             ReadTargetNames(host);
             if (_resolveRequested)
                 Resolve(_resolvedRoot);
