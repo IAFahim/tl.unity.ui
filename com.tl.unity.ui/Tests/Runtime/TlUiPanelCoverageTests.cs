@@ -704,28 +704,38 @@ namespace TlUiPackage.Tests
         public void BufferTargetsRequireReselectionEvenWhenEntityHandlesMatch()
         {
             var first = new World("A");
-            var second = new World("B");
-            var a = first.EntityManager.CreateEntity(typeof(TestBufferRow));
-            var b = second.EntityManager.CreateEntity(typeof(TestBufferRow));
-            Assert.AreEqual(a, b);
-            first.EntityManager.GetBuffer<TestBufferRow>(a).Add(new TestBufferRow { Count = 4 });
-            second.EntityManager.GetBuffer<TestBufferRow>(b).Add(new TestBufferRow { Count = 7 });
-            _screen = new GameObject("Targeted rows");
-            var rows = _screen.AddComponent<TestBufferRows>();
-            rows.Bind(first);
-            rows.Target = a;
-            rows.RefreshRows();
-            Assert.AreEqual(1, rows.Items.Count);
-            rows.Bind(second);
-            Assert.AreEqual(Entity.Null, rows.Target);
-            rows.RefreshRows();
-            Assert.AreEqual(0, rows.Items.Count);
-            rows.Target = b;
-            rows.RefreshRows();
-            Assert.AreEqual(7, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
-            using var third = new World("Automatic");
+            World second = null;
             try
             {
+                second = new World("B");
+                var a = first.EntityManager.CreateEntity(typeof(TestBufferRow));
+                var b = second.EntityManager.CreateEntity(typeof(TestBufferRow));
+                first.EntityManager.GetBuffer<TestBufferRow>(a).Add(new TestBufferRow { Count = 4 });
+                second.EntityManager.GetBuffer<TestBufferRow>(b).Add(new TestBufferRow { Count = 7 });
+                _screen = new GameObject("Targeted rows");
+                var rows = _screen.AddComponent<TestBufferRows>();
+                rows.Bind(first);
+                rows.Target = a;
+                rows.RefreshRows();
+                Assert.AreEqual(a, rows.Target);
+                Assert.AreEqual(4, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+                rows.Bind(second);
+                Assert.AreEqual(Entity.Null, rows.Target);
+                Assert.AreEqual(0, rows.Items.Count);
+                rows.RefreshRows();
+                Assert.AreEqual(0, rows.Items.Count);
+
+                rows.Bind(first);
+                rows.Target = b;
+                Assert.AreEqual(b, rows.Target);
+                rows.Bind(second);
+                Assert.AreEqual(Entity.Null, rows.Target);
+                rows.RefreshRows();
+                Assert.AreEqual(0, rows.Items.Count);
+                rows.Target = b;
+                rows.RefreshRows();
+                Assert.AreEqual(7, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+                using var third = new World("Automatic");
                 using (new World.ActiveWorldScope(first))
                 {
                     second.Dispose();
@@ -752,7 +762,7 @@ namespace TlUiPackage.Tests
             {
                 if (first.IsCreated)
                     first.Dispose();
-                if (second.IsCreated)
+                if (second != null && second.IsCreated)
                     second.Dispose();
             }
         }
