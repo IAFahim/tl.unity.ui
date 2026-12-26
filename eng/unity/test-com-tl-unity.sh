@@ -51,6 +51,7 @@ cat > "$probe/Packages/manifest.json" <<JSON
 ${packages}    "com.unity.burst": "1.8.25",
     "com.unity.collections": "6.7.0",
     "com.unity.entities": "6.7.0",
+    "com.unity.entities.graphics": "7.0.0",
     "com.unity.test-framework": "1.6.0",
     "com.unity.test-framework.performance": "6.7.0"$platform
   },
