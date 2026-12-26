@@ -713,7 +713,7 @@ namespace TlUi
                 return TryGetOnlyEntity(_hostsQuery, out host);
             }
             var entities = _boundWorld.EntityManager;
-            if (_hostSubScene == ScreenTimelines && _host != Entity.Null && entities.Exists(_host) && entities.HasBuffer<UiTimelineSlot>(_host))
+            if (_hostSubScene == ScreenTimelines && _host != Entity.Null && _hostsQuery.Matches(_host) && BelongsToScreen(entities, _host))
             {
                 host = _host;
                 return true;
@@ -726,13 +726,7 @@ namespace TlUi
             using var hosts = _hostsQuery.ToEntityArray(Allocator.Temp);
             foreach (var candidate in hosts)
             {
-                if (!entities.HasComponent<SceneTag>(candidate))
-                    continue;
-                var section = entities.GetSharedComponent<SceneTag>(candidate).SceneEntity;
-                if (!entities.HasComponent<SceneEntityReference>(section))
-                    continue;
-                var scene = entities.GetComponentData<SceneEntityReference>(section).SceneEntity;
-                if (!SceneBelongsToScreen(entities, scene))
+                if (!BelongsToScreen(entities, candidate))
                     continue;
                 if (host != Entity.Null)
                 {
@@ -743,6 +737,15 @@ namespace TlUi
             }
             _host = host;
             return host != Entity.Null;
+        }
+
+        bool BelongsToScreen(EntityManager entities, Entity candidate)
+        {
+            if (!entities.HasComponent<SceneTag>(candidate))
+                return false;
+            var section = entities.GetSharedComponent<SceneTag>(candidate).SceneEntity;
+            return entities.HasComponent<SceneEntityReference>(section) &&
+                SceneBelongsToScreen(entities, entities.GetComponentData<SceneEntityReference>(section).SceneEntity);
         }
 
         bool SceneBelongsToScreen(EntityManager entities, Entity scene)

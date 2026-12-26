@@ -8,6 +8,7 @@ using Tl.Unity;
 using TlUi;
 using Unity.Entities;
 using Unity.Properties;
+using Unity.Scenes;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.Timeline;
@@ -646,6 +647,49 @@ namespace TlUiPackage.Tests
             yield return null;
             yield return null;
             Assert.AreEqual(1, calls);
+        }
+
+        [UnityTest]
+        public IEnumerator CachedScreenCommandsRespectHostEligibility()
+        {
+            yield return BuildScreen(panel => { }, root => { });
+            var manager = _world.EntityManager;
+            var scene = manager.CreateEntity(typeof(SubSceneReference));
+            var section = manager.CreateEntity(typeof(SceneEntityReference));
+            manager.SetComponentData(section, new SceneEntityReference { SceneEntity = scene });
+            manager.AddSharedComponent(_host, new SceneTag { SceneEntity = section });
+            var screen = new GameObject("Screen timelines");
+            screen.SetActive(false);
+            try
+            {
+                _panel.ScreenTimelines = screen.AddComponent<SubScene>();
+                manager.SetComponentData(scene, new SubSceneReference { SubScene = _panel.ScreenTimelines });
+                _panel.SendToGame(1, 0, 0);
+                Assert.AreEqual(1, Inbox().Count);
+                void Reject()
+                {
+                    LogAssert.Expect(LogType.Warning, "Tl UI Panel: no single Tl UI Timelines object is available for this screen.");
+                    _panel.SendToGame(2, 0, 0);
+                }
+                manager.SetEnabled(_host, false);
+                Reject();
+                Reject();
+                Assert.AreEqual(1, Inbox().Count);
+                manager.SetEnabled(_host, true);
+                _panel.SendToGame(3, 0, 0);
+                Assert.AreEqual(2, Inbox().Count);
+                manager.RemoveComponent<UiCommandInbox>(_host);
+                Reject();
+                manager.AddBuffer<UiCommandInbox>(_host);
+                _panel.SendToGame(4, 0, 0);
+                manager.RemoveComponent<SceneTag>(_host);
+                Reject();
+                Assert.AreEqual(1, Inbox().Count);
+            }
+            finally
+            {
+                Object.Destroy(screen);
+            }
         }
 
         [Test]
