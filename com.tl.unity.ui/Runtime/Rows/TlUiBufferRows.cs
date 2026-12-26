@@ -29,9 +29,21 @@ namespace TlUi
 
         public void Bind(World world)
         {
+            if (_boundWorld == world)
+                return;
+            DisposeQuery();
             _boundWorld = world;
             _ownerQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>());
         }
+
+        void DisposeQuery()
+        {
+            if (_boundWorld != null && _boundWorld.IsCreated)
+                _ownerQuery.Dispose();
+            _ownerQuery = default;
+        }
+
+        protected virtual void OnDestroy() => DisposeQuery();
 
         bool BoundWorldIsUsable()
         {

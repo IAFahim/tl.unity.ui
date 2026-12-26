@@ -258,16 +258,19 @@ namespace TlUi
         public void Bind(World world)
         {
             if (_boundWorld != world)
+            {
                 StopReceivingEvents();
-            _boundWorld = world;
+                DisposeQueries();
+                _boundWorld = world;
+                var entityManager = world.EntityManager;
+                _switchesQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiSwitches>());
+                _channelsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiChannels>());
+                _signalsQuery = entityManager.CreateEntityQuery(ComponentType.ReadWrite<TimelineEvent<UiSignal>>());
+                _focusQuery = entityManager.CreateEntityQuery(ComponentType.ReadWrite<TimelineEvent<UiFocus>>());
+                _hostsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>(), ComponentType.ReadWrite<UiCommandInbox>());
+            }
             if (DataSource is ITlUiReadoutSource readout)
                 readout.FollowPanel(this);
-            var entityManager = world.EntityManager;
-            _switchesQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiSwitches>());
-            _channelsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiChannels>());
-            _signalsQuery = entityManager.CreateEntityQuery(ComponentType.ReadWrite<TimelineEvent<UiSignal>>());
-            _focusQuery = entityManager.CreateEntityQuery(ComponentType.ReadWrite<TimelineEvent<UiFocus>>());
-            _hostsQuery = entityManager.CreateEntityQuery(ComponentType.ReadOnly<UiTimelineSlot>(), ComponentType.ReadWrite<UiCommandInbox>());
             _targetNames.Clear();
             _targetNamesHost = Entity.Null;
             _host = Entity.Null;
@@ -277,6 +280,19 @@ namespace TlUi
             if (isActiveAndEnabled)
                 StartReceivingEvents();
         }
+
+        void DisposeQueries()
+        {
+            if (_boundWorld == null || !_boundWorld.IsCreated)
+                return;
+            _switchesQuery.Dispose();
+            _channelsQuery.Dispose();
+            _signalsQuery.Dispose();
+            _focusQuery.Dispose();
+            _hostsQuery.Dispose();
+        }
+
+        void OnDestroy() => DisposeQueries();
 
         public void ResolveTargetsAgain() => _resolveRequested = true;
 
