@@ -10,13 +10,15 @@ The clips and their rules are engine-free and live in `com.tl.ui`; this package 
 
 ## Install
 
-Add all three packages from [tl](https://github.com/IAFahim/tl) to the dependencies in `Packages/manifest.json`.
+This package and `com.tl.ui` come from [tl.unity.ui](https://github.com/IAFahim/tl.unity.ui). Playback, `com.tl.unity`, comes from [tl](https://github.com/IAFahim/tl). Add all three to `dependencies` in `Packages/manifest.json`:
 
 ```json
 "com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#main",
 "com.tl.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main",
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
+
+To see the enemies in the **Inventory** sample, use a URP project and also add `"com.unity.entities.graphics": "7.0.0"`. `com.tl.unity` does not install it.
 
 Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set TL_UNITY_PACKS=ui for Stats and Inventory.
 

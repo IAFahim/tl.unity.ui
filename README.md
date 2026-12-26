@@ -174,7 +174,9 @@ Add these three lines to `dependencies` in your project's `Packages/manifest.jso
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
 
-List all three dependencies explicitly. Pin both UI packages to the same UI revision.
+List all three dependencies explicitly. To pin a version, give both UI packages the same UI commit, and `com.tl.unity` the tl commit that UI commit holds in `external/tl-kinds`. The package version does not identify the tl commit.
+
+To see the enemies in the **Inventory** sample, use a URP project and also add `"com.unity.entities.graphics": "7.0.0"`. `com.tl.unity` does not install it.
 
 ## Try it in five minutes
 
@@ -359,6 +361,8 @@ dotnet test com.tl.ui/Tests~/Tl.Ui.Tests
 ```
 
 Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set TL_UNITY_PACKS=ui for Stats and Inventory.
+
+The EditMode tests need tl at or after the merge of [pull request 822](https://github.com/IAFahim/tl/pull/822) in `external/tl-kinds`. With an older tl, `SceneJsonKeepsTheScreensNumberedNamesAndPanelBindings` fails, because that tl does not check for a leftover `export.ui.json`.
 
 ## License
 

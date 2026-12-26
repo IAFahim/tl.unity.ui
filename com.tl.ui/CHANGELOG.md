@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Changed
-- Install it from `https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main` alongside `com.tl.unity` `0.4.0-preview.1`. The .NET UI rules and tests now build against the same checkout. [Three-package installation](https://github.com/IAFahim/tl.unity.ui/blob/main/README.md#install).
+- Install it from `https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main` alongside `com.tl.unity` `0.4.0-preview.1` from [tl](https://github.com/IAFahim/tl). The .NET UI rules and tests build against the tl commit in `external/tl-kinds`. [Three-package installation](https://github.com/IAFahim/tl.unity.ui/blob/main/README.md#install).
 
 ## 0.3.0-preview.6
 

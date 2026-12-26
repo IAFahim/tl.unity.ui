@@ -38,7 +38,7 @@
     },
     {
       "displayName": "Inventory",
-      "description": "Lists, drag and nameplates. Bag slots come from an ECS buffer (Bag Rows, a Tl UI Buffer Rows) into a container: click uses an item, dragging a slot onto another swaps them, both through the game's UI Command Inbox. The shop is a ListView of ShopItem assets (Tl UI Asset Rows): click buys. Three wandering enemies get nameplates (Nameplate Views, a Tl UI Entity Views) that follow them on screen. Tl UI > Samples > Build Inventory, then Play. Builder and a PlayMode test.",
+      "description": "Lists, drag and nameplates. Bag slots come from an ECS buffer (Bag Rows, a Tl UI Buffer Rows) into a container: click uses an item, dragging a slot onto another swaps them, both through the game's UI Command Inbox. The shop is a ListView of ShopItem assets (Tl UI Asset Rows): click buys. Three wandering enemies get nameplates (Nameplate Views, a Tl UI Entity Views) that follow them on screen. Seeing the enemies needs URP and Entities Graphics. Tl UI > Samples > Build Inventory, then Play. Builder and a PlayMode test.",
       "path": "Samples~/Inventory"
     },
     {
