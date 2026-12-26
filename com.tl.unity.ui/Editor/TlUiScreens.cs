@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using InvalidOperationException = System.InvalidOperationException;
+using StringComparer = System.StringComparer;
 using Tl.Unity;
 using Tl.Unity.Editor;
 using Unity.Scenes;
@@ -33,6 +36,83 @@ namespace TlUi.Editor
             if (alsoPlays != null)
                 slots.AddRange(alsoPlays.Timelines);
             return slots;
+        }
+
+        internal static string ScreenJson(IReadOnlyList<GameObject> roots, IReadOnlyList<string> timelines)
+        {
+            var hosts = roots.SelectMany(root => root.GetComponentsInChildren<TlUiTimelines>(true)).Distinct().ToArray();
+            var panels = roots.SelectMany(root => root.GetComponentsInChildren<TlUiPanel>(true)).Distinct().ToArray();
+            if (hosts.Length == 0 && panels.Length == 0)
+                return null;
+            var screens = new List<object>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var linked = new HashSet<TlUiPanel>();
+            foreach (var host in hosts.OrderBy(h => h.name, StringComparer.Ordinal))
+            {
+                if (string.IsNullOrWhiteSpace(host.name) || !seen.Add(host.name))
+                    throw new InvalidOperationException("Tl UI: give each screen director a unique name before exporting: " + host.name);
+                var slots = Slots(host);
+                foreach (var slot in slots)
+                    if (slot != null && !timelines.Contains(slot.name))
+                        throw new InvalidOperationException("Tl UI: " + host.name + " uses " + slot.name + " outside the exported Tl project. Check its tracks.");
+                if (host.TargetNames.Count > TlUiTimelines.MostTargetNames || host.TargetNames.Any(name => !TlUiTimelines.TargetNameFits(name)))
+                    throw new InvalidOperationException("Tl UI: " + host.name + " needs at most " + TlUiTimelines.MostTargetNames + " targets. " + TlUiTimelines.TargetNameTooLong);
+                var views = new List<object>();
+                var panelNames = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var panel in panels.Where(p => PanelBelongsTo(p, host)).OrderBy(p => p.name, StringComparer.Ordinal))
+                {
+                    if (string.IsNullOrWhiteSpace(panel.name) || !panelNames.Add(panel.name))
+                        throw new InvalidOperationException("Tl UI: give each panel of " + host.name + " a unique name.");
+                    if (panel.Targets.Any(t => t.Id < 0 || t.Id > global::Tl.Ui.UiIds.HighestId || string.IsNullOrWhiteSpace(t.Selector)))
+                        throw new InvalidOperationException("Tl UI: set a selector and a target Id from 0 to 63 on " + panel.name + ".");
+                    if (!linked.Add(panel))
+                        throw new InvalidOperationException("Tl UI: assign a single screen director to " + panel.name + ".");
+                    views.Add(new
+                    {
+                        name = panel.name,
+                        layout = panel.Panel == null || panel.Panel.visualTreeAsset == null ? null : panel.Panel.visualTreeAsset.name,
+                        dataSource = panel.DataSource == null ? null : panel.DataSource.name,
+                        targets = panel.Targets.Select(t => new { id = t.Id, selector = t.Selector }),
+                        classes = panel.ClassSlots,
+                        templates = panel.TemplateSlots.Select(template => template == null ? null : template.name),
+                        texts = panel.TextSlots,
+                        commands = panel.Commands.Select(c => new
+                        {
+                            target = c.TargetId, on = c.On.ToString(), action = c.Do.ToString(),
+                            slot = Slot(c.Do, c.TimelineSlot, c.TimelineAsset, c.HasTimelineAsset),
+                            code = c.GameCode, payload = c.GamePayload, callbacks = c.OnInvoke?.GetPersistentEventCount() ?? 0
+                        }),
+                        signals = panel.Signals.Select(s => new
+                        {
+                            code = s.Code, action = s.Do.ToString(),
+                            slot = Slot(s.Do, s.TimelineSlot, s.TimelineAsset, s.HasTimelineAsset),
+                            gameCode = s.GameCode, callbacks = s.OnSignal?.GetPersistentEventCount() ?? 0
+                        }),
+                        lists = panel.Lists.Select(l => new
+                        {
+                            target = l.TargetId, rows = l.Rows == null ? null : l.Rows.name,
+                            template = l.RowTemplate == null ? null : l.RowTemplate.name,
+                            click = l.ClickCode, select = l.SelectCode, drag = l.DragCode, drop = l.DropCode
+                        })
+                    });
+                }
+                screens.Add(new { name = host.name, slots = slots.Select(t => t == null ? null : t.name), targets = host.TargetNames, panels = views });
+
+                int? Slot(UiCommandAction action, int index, TimelineAsset asset, bool byAsset)
+                {
+                    if (action == UiCommandAction.InvokeEvent || action == UiCommandAction.SendToGame)
+                        return null;
+                    if (byAsset)
+                        index = slots.IndexOf(asset);
+                    if (index < 0 || index >= slots.Count || slots[index] == null)
+                        throw new InvalidOperationException("Tl UI: choose an assigned timeline slot for " + action + " on " + host.name + ".");
+                    return index;
+                }
+            }
+            foreach (var panel in panels)
+                if (!linked.Contains(panel))
+                    throw new InvalidOperationException("Tl UI: open the Screen Timelines SubScene for " + panel.name + " and include its director in the export.");
+            return JsonSerializer.Serialize(new { schema = 1, screens }, TlTimelinePacker.JsonLayout);
         }
 
         public static bool Plays(TlUiTimelines timelinesObject, TimelineAsset timeline)

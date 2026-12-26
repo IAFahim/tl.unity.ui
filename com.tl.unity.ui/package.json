@@ -19,7 +19,7 @@
   ],
   "dependencies": {
     "com.tl.ui": "0.3.0-preview.6",
-    "com.tl.unity": "0.3.0-preview.1",
+    "com.tl.unity": "0.4.0-preview.1",
     "com.unity.entities": "6.7.0",
     "com.unity.inputsystem": "7.0.0",
     "com.unity.timeline": "6.7.0",

@@ -19,7 +19,7 @@ namespace TlUi
     [RequireComponent(typeof(PanelRenderer))]
     [DefaultExecutionOrder(TlUiOrder.Panel)]
     [AddComponentMenu("Tl UI/Tl UI Panel")]
-    [HelpURL("https://github.com/IAFahim/tl.unity.ui/tree/main/com.tl.unity.ui")]
+    [HelpURL("https://github.com/IAFahim/tl/tree/main/unity/com.tl.unity.ui")]
     [AutoStaticsCleanup]
     public sealed partial class TlUiPanel : MonoBehaviour
     {

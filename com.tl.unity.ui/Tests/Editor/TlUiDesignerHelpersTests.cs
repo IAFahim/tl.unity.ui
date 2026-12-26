@@ -1,4 +1,6 @@
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
 using Tl.Generated;
 using Tl.Ui;
@@ -89,6 +91,48 @@ namespace TlUiPackage.EditorTests
             Assert.AreEqual(firstHost, TlUiScreens.TimelinesObjectFor(first.Timeline));
             Assert.AreEqual(secondHost, TlUiScreens.TimelinesObjectFor(second.Timeline));
             Assert.IsNull(TlUiScreens.FindOrOpenTimelinesObject(), "an unassigned screen has two possible hosts");
+        }
+
+        [Test]
+        public void SceneJsonKeepsTheScreensNumberedNamesAndPanelBindings()
+        {
+            var screen = ANewScreen();
+            var host = TlUiScreenMenu.OpenTimelinesObject(screen.Timelines).GetComponent<TlUiTimelines>();
+            host.TargetNames.Add("play");
+            var panel = screen.Screen.GetComponent<TlUiPanel>();
+            panel.Commands.Add(new UiCommand { TargetId = 1, On = UiCommandEvent.Click, Do = UiCommandAction.RestartTimeline });
+            panel.Targets.Add(new UiTarget { Id = 1, Selector = "#play" });
+            panel.TextSlots.Add("Play now");
+            panel.ClassSlots.Add("ready");
+            var directory = Path.Combine(Path.GetTempPath(), "tl-ui-json-" + System.Guid.NewGuid().ToString("N"));
+            var selection = Selection.objects;
+            try
+            {
+                Selection.objects = new Object[] { host.gameObject, screen.Screen };
+                Assert.IsTrue(Tl.Unity.Editor.TlExport.CanExport);
+                Tl.Unity.Editor.TlExport.Write(directory);
+                var sidecar = Path.Combine(directory, "export.ui.json");
+                using var document = JsonDocument.Parse(File.ReadAllBytes(sidecar));
+                var row = document.RootElement.GetProperty("screens")[0];
+                Assert.AreEqual(screen.Timeline.name, row.GetProperty("slots")[0].GetString());
+                Assert.AreEqual("play", row.GetProperty("targets")[1].GetString());
+                var view = row.GetProperty("panels")[0];
+                Assert.AreEqual("ready", view.GetProperty("classes")[0].GetString());
+                Assert.AreEqual("Play now", view.GetProperty("texts")[0].GetString());
+                Assert.AreEqual("#play", view.GetProperty("targets")[0].GetProperty("selector").GetString());
+                Assert.AreEqual("RestartTimeline", view.GetProperty("commands")[0].GetProperty("action").GetString());
+                Assert.AreEqual(0, view.GetProperty("commands")[0].GetProperty("slot").GetInt32());
+                Assert.IsTrue(File.Exists(Path.Combine(directory, screen.Timeline.name + ".json")));
+                panel.Commands[0].TimelineSlot = 9;
+                Assert.Throws<System.InvalidOperationException>(() => Tl.Unity.Editor.TlSceneExport.Export(new[] { host.gameObject, screen.Screen }, directory));
+                Assert.AreEqual(document.RootElement.GetRawText(), File.ReadAllText(sidecar));
+            }
+            finally
+            {
+                Selection.objects = selection;
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
         }
 
         [Test]
