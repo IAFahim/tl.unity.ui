@@ -1,42 +1,141 @@
+import argparse
+from collections import Counter
 import sys
 import xml.etree.ElementTree as tree
 from pathlib import Path
 
+GRAPHICS_TEST = "Tl.Unity.Record.Tests.TlFrameRecorderTests.RecordsByteIdenticalPicturesAcrossTwoRunsWithGraphics"
+RECORD_CORE_TEST = "Tl.Unity.Record.Tests.TlFrameRecorderTests.RecordsTicksAndPositionsDeterministicallyAndWarnsWithoutGraphics"
+GRAPHICS_REASON = "Requires a real graphics device"
+PACKS_DIR = Path(__file__).resolve().parents[2] / "external/tl-kinds/packs"
 
-def check(report, mode, ui, packs):
+
+def _pack_stems():
+    return [assembly.stem for assembly in sorted(PACKS_DIR.glob("*/Tests/*.asmdef"))]
+
+
+def _check_summary(report, cases, mode):
+    keys = ("total", "passed", "failed", "skipped", "inconclusive")
+    if not any(key in report.attrib for key in keys):
+        return
+    if not all(key in report.attrib for key in keys):
+        raise ValueError(f"{mode} report has incomplete summary attributes")
+    counts = {key: int(report.attrib[key]) for key in keys}
+    if counts["total"] != len(cases):
+        raise ValueError(f"{mode} summary total {counts['total']} disagrees with {len(cases)} test cases")
+    outcomes = Counter(case.get("result") for case in cases)
+    expected = {key.capitalize(): value for key, value in counts.items() if key != "total" and value}
+    if dict(outcomes) != expected:
+        raise ValueError(f"{mode} summary counts {expected} disagree with test cases {dict(outcomes)}")
+
+
+def _require_prefix(passed, prefix, label):
+    if not any(name.startswith(prefix) for name in passed):
+        raise ValueError(f"No passing tests for {label}")
+
+
+def _require_packs(passed):
+    for stem in _pack_stems():
+        _require_prefix(passed, stem + ".", stem)
+    _require_prefix(passed, "TlPacks.Tests.", "Tl.Unity.Packs.Tests")
+
+
+def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
+    if report.tag != "test-run":
+        raise ValueError(f"{mode} expected an NUnit test-run root, got {report.tag}")
     for message in report.iter("message"):
         if "more kinds than Tl allows" in "".join(message.itertext()):
             raise ValueError(f"{mode} exceeded the 64-kind limit and omitted test kinds")
-    if mode == "EditMode" and packs == "1":
-        passed = [case.get("fullname", "") for case in report.iter("test-case") if case.get("result") == "Passed"]
-        for assembly in (Path(__file__).resolve().parents[2] / "external/tl-kinds/packs").glob("*/Tests/*.asmdef"):
-            if not any(name.startswith(assembly.stem + ".") for name in passed):
-                raise ValueError(f"No passing tests for {assembly.stem}")
-    if not ui:
-        return
-    prefix = "TlUiPackage.EditorTests." if mode == "EditMode" else "TlUiPackage.Tests."
-    pack_prefix = "TlUiPackage.Tests.Packs."
-    regular_passed = False
-    views_passed = False
-    for case in report.iter("test-case"):
+    if log_text and ("are left out of the timeline kinds" in log_text or "more kinds than Tl allows" in log_text):
+        raise ValueError(f"{mode} log reported 64-kind limit overflow and omitted test kinds")
+    cases = list(report.iter("test-case"))
+    if not cases:
+        raise ValueError(f"{mode} reported no test cases")
+    _check_summary(report, cases, mode)
+    allow_graphics_skip = mode == "EditMode" and not graphics and scope == "all"
+    passed = set()
+    for case in cases:
         name = case.get("fullname", "")
-        if not name.startswith(prefix):
+        result = case.get("result")
+        if result == "Passed":
+            passed.add(name)
             continue
-        if case.get("result") != "Passed":
-            raise ValueError(f"{mode} {name} reported {case.get('result')}")
-        if name.startswith(pack_prefix):
-            views_passed = True
+        if result == "Skipped":
+            reason_node = case.find("reason/message")
+            if reason_node is None:
+                reason_node = case.find("reason")
+            reason = "".join(reason_node.itertext()).strip() if reason_node is not None else ""
+            if "more kinds than Tl allows" in reason:
+                raise ValueError(f"{mode} exceeded the 64-kind limit and omitted test kinds")
+            if allow_graphics_skip and name == GRAPHICS_TEST and GRAPHICS_REASON in reason:
+                continue
+            raise ValueError(f"{mode} unexpectedly skipped {name}: {reason or 'no reason'}")
+        raise ValueError(f"{mode} {name} reported {result}")
+    outcome = report.get("result")
+    if outcome is not None:
+        if allow_graphics_skip:
+            if outcome not in ("Passed", "Skipped", "Skipped:Ignored"):
+                raise ValueError(f"{mode} NUnit root reported {outcome}")
+        elif outcome != "Passed":
+            raise ValueError(f"{mode} NUnit root reported {outcome}")
+    if not passed:
+        raise ValueError(f"{mode} reported no passing tests")
+    if mode == "EditMode":
+        if scope == "graphics":
+            if not graphics:
+                raise ValueError("EditMode graphics scope requires graphics enabled")
+            if GRAPHICS_TEST not in passed:
+                raise ValueError(f"EditMode graphics scope missing passing {GRAPHICS_TEST}")
+            if RECORD_CORE_TEST not in passed:
+                raise ValueError(f"EditMode graphics scope missing passing {RECORD_CORE_TEST}")
+        elif scope == "packs":
+            _require_packs(passed)
+        elif scope in ("all", "core"):
+            _require_prefix(passed, "Tl.Unity.Tests.", "Tl.Unity.Tests")
+            _require_prefix(passed, "Tl.Unity.Tracks.Tests.", "Tl.Unity.Tracks.Tests")
+            if scope == "all" and RECORD_CORE_TEST not in passed:
+                raise ValueError(f"EditMode missing passing {RECORD_CORE_TEST}")
+            if packs == "1":
+                _require_packs(passed)
+            elif packs == "ui":
+                _require_prefix(passed, "Tl.Pack.Stats.Tests.", "Tl.Pack.Stats.Tests")
+                _require_prefix(passed, "Tl.Pack.Inventory.Tests.", "Tl.Pack.Inventory.Tests")
+            if ui:
+                _require_prefix(passed, "TlUiPackage.EditorTests.", "TlUiPackage.EditorTests.")
+                _require_prefix(passed, "TlUiPackage.EditorTests.TlUiDesignerFlowTests.", "TlUiDesignerFlowTests")
+                _require_prefix(passed, "TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJson", "TlUiDesignerHelpersTests.SceneJson")
         else:
-            regular_passed = True
-    if not regular_passed:
-        raise ValueError(f"{mode} reported no passing {prefix} tests")
-    if mode == "PlayMode" and packs != "0" and not views_passed:
-        raise ValueError("PlayMode reported no passing UI pack tests")
+            raise ValueError(f"Unsupported EditMode scope: {scope}")
+    elif mode == "PlayMode":
+        if ui:
+            pack_prefix = "TlUiPackage.Tests.Packs."
+            regular_passed = any(name.startswith("TlUiPackage.Tests.") and not name.startswith(pack_prefix) for name in passed)
+            views_passed = any(name.startswith(pack_prefix) for name in passed)
+            if not regular_passed:
+                raise ValueError("PlayMode reported no passing TlUiPackage.Tests. tests")
+            if packs != "0" and not views_passed:
+                raise ValueError("PlayMode reported no passing UI pack tests")
+        else:
+            _require_prefix(passed, "Tl.Unity.Library.Tests.", "Tl.Unity.Library.Tests")
+            _require_prefix(passed, "KindGame.", "Tl.Unity.Kinds.Tests")
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("xml")
+    parser.add_argument("mode")
+    parser.add_argument("ui")
+    parser.add_argument("packs")
+    parser.add_argument("--scope", default="all")
+    parser.add_argument("--graphics", default="0", choices=("0", "1"))
+    parser.add_argument("--log", default=None)
+    args = parser.parse_args(argv)
+    log_text = Path(args.log).read_text(encoding="utf-8", errors="replace") if args.log else None
+    check(tree.parse(args.xml).getroot(), args.mode, args.ui == "1", args.packs, scope=args.scope, graphics=args.graphics == "1", log_text=log_text)
 
 
 if __name__ == "__main__":
-    xml, mode, ui, packs = sys.argv[1:]
     try:
-        check(tree.parse(xml).getroot(), mode, ui == "1", packs)
-    except ValueError as error:
+        main()
+    except (ValueError, OSError, tree.ParseError) as error:
         sys.exit(str(error))
