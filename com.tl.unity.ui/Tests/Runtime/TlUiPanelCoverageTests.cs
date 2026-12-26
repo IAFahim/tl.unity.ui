@@ -701,6 +701,63 @@ namespace TlUiPackage.Tests
         }
 
         [Test]
+        public void BufferTargetsRequireReselectionEvenWhenEntityHandlesMatch()
+        {
+            var first = new World("A");
+            var second = new World("B");
+            var a = first.EntityManager.CreateEntity(typeof(TestBufferRow));
+            var b = second.EntityManager.CreateEntity(typeof(TestBufferRow));
+            Assert.AreEqual(a, b);
+            first.EntityManager.GetBuffer<TestBufferRow>(a).Add(new TestBufferRow { Count = 4 });
+            second.EntityManager.GetBuffer<TestBufferRow>(b).Add(new TestBufferRow { Count = 7 });
+            _screen = new GameObject("Targeted rows");
+            var rows = _screen.AddComponent<TestBufferRows>();
+            rows.Bind(first);
+            rows.Target = a;
+            rows.RefreshRows();
+            Assert.AreEqual(1, rows.Items.Count);
+            rows.Bind(second);
+            Assert.AreEqual(Entity.Null, rows.Target);
+            rows.RefreshRows();
+            Assert.AreEqual(0, rows.Items.Count);
+            rows.Target = b;
+            rows.RefreshRows();
+            Assert.AreEqual(7, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+            using var third = new World("Automatic");
+            try
+            {
+                using (new World.ActiveWorldScope(first))
+                {
+                    second.Dispose();
+                    rows.RefreshRows();
+                    Assert.AreEqual(0, rows.Items.Count);
+                    var cleared = rows.CountVersion;
+                    rows.RefreshRows();
+                    Assert.AreEqual(cleared, rows.CountVersion);
+                    Assert.AreSame(first, rows.BoundWorld);
+                    rows.RefreshRows();
+                    Assert.AreEqual(0, rows.Items.Count);
+                    rows.Target = Entity.Null;
+                    rows.RefreshRows();
+                    Assert.AreEqual(1, rows.Items.Count);
+                    var owner = third.EntityManager.CreateEntity(typeof(TestBufferRow));
+                    third.EntityManager.GetBuffer<TestBufferRow>(owner).Add(new TestBufferRow { Count = 8 });
+                }
+                using var recovery = new World.ActiveWorldScope(third);
+                first.Dispose();
+                rows.RefreshRows();
+                Assert.AreEqual(8, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+            }
+            finally
+            {
+                if (first.IsCreated)
+                    first.Dispose();
+                if (second.IsCreated)
+                    second.Dispose();
+            }
+        }
+
+        [Test]
         public void ABufferListClearsWhenItsOnlyDefaultSourceDisappears()
         {
             using var world = new World("Buffer rows test");

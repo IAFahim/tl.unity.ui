@@ -17,7 +17,18 @@ namespace TlUi
         EntityQuery _ownerQuery;
         long _countVersion;
 
-        public Entity Target { get; set; }
+        Entity _target;
+        bool _explicitTarget;
+
+        public Entity Target
+        {
+            get => _target;
+            set
+            {
+                _target = value;
+                _explicitTarget = value != Entity.Null;
+            }
+        }
 
         public IList Items => _rows;
 
@@ -31,9 +42,15 @@ namespace TlUi
         {
             if (_boundWorld == world)
                 return;
+            if (_boundWorld != null)
+            {
+                _target = Entity.Null;
+                ClearRows();
+            }
             DisposeQuery();
             _boundWorld = world;
-            _ownerQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>());
+            if (world != null && world.IsCreated)
+                _ownerQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>());
         }
 
         void DisposeQuery()
@@ -61,14 +78,26 @@ namespace TlUi
             PropertyBag.Register(new TlUiValuePropertyBag<T>());
         }
 
+        void ClearRows()
+        {
+            if (_rows.Count == 0)
+                return;
+            _rows.Clear();
+            _countVersion++;
+        }
+
         protected virtual void Update()
         {
             if (!BoundWorldIsUsable())
+            {
+                _target = Entity.Null;
+                ClearRows();
                 return;
+            }
             var manager = _boundWorld.EntityManager;
             _ownerQuery.CompleteDependency();
             var owner = Target;
-            if (owner == Entity.Null && !_ownerQuery.IsEmpty)
+            if (!_explicitTarget && !_ownerQuery.IsEmpty)
             {
                 using var owners = _ownerQuery.ToEntityArray(Allocator.Temp);
                 owner = owners[0];
