@@ -152,9 +152,29 @@ namespace TlUiPackage.EditorTests
                 Assert.AreEqual("RestartTimeline", view.GetProperty("commands")[0].GetProperty("action").GetString());
                 Assert.AreEqual(0, view.GetProperty("commands")[0].GetProperty("slot").GetInt32());
                 Assert.IsTrue(File.Exists(Path.Combine(directory, screen.Timeline.name + ".json")));
+                var before = Directory.GetFileSystemEntries(directory)
+                    .OrderBy(path => path, System.StringComparer.Ordinal)
+                    .ToDictionary(path => path, File.ReadAllBytes, System.StringComparer.Ordinal);
                 panel.Commands[0].TimelineSlot = 9;
                 Assert.Throws<System.InvalidOperationException>(() => Tl.Unity.Editor.TlSceneExport.Export(new[] { host.gameObject, screen.Screen }, directory));
                 Assert.AreEqual(document.RootElement.GetRawText(), File.ReadAllText(sidecar));
+
+                var plain = new GameObject("Plain Director");
+                var plainDirector = plain.AddComponent<PlayableDirector>();
+                var plainTimeline = CreateShowTimeline(HelpersFolder + "/Plain.playable");
+                plainDirector.playableAsset = plainTimeline;
+                plainDirector.playOnAwake = true;
+                var stale = Assert.Throws<System.InvalidOperationException>(() => Tl.Unity.Editor.TlSceneExport.Export(new[] { plain }, directory));
+                StringAssert.Contains("export.ui.json", stale.Message);
+                StringAssert.Contains("fresh folder", stale.Message);
+                CollectionAssert.AreEqual(before.Keys, Directory.GetFileSystemEntries(directory).OrderBy(path => path, System.StringComparer.Ordinal));
+                foreach (var entry in before)
+                    CollectionAssert.AreEqual(entry.Value, File.ReadAllBytes(entry.Key));
+
+                var fresh = Path.Combine(directory, "fresh");
+                Assert.IsTrue(File.Exists(Tl.Unity.Editor.TlSceneExport.Export(new[] { plain }, fresh)));
+                Assert.IsTrue(File.Exists(Path.Combine(fresh, plainTimeline.name + ".json")));
+                Assert.IsFalse(File.Exists(Path.Combine(fresh, "export.ui.json")));
             }
             finally
             {
