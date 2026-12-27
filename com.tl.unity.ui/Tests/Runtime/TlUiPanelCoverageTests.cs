@@ -641,6 +641,134 @@ namespace TlUiPackage.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator CancelledEntityViewsAndReadoutsLeaveNoQueries()
+        {
+            _world = new World("Persistent UI");
+            _screen = new GameObject("Cancelled views");
+            _screen.SetActive(false);
+            var views = _screen.AddComponent<TestEntityViews>();
+            var readout = _screen.AddComponent<TestHudView>();
+            using (var temporary = new World("Temporary UI"))
+            {
+                views.Bind(temporary);
+                readout.Bind(temporary);
+                Assert.AreEqual(default(EntityQuery), Query(views, "_entityQuery"));
+                Assert.AreEqual(default(EntityQuery), Query(readout, "_query"));
+            }
+            views.Bind(_world);
+            readout.Bind(_world);
+            Assert.AreSame(_world, views.BoundWorld);
+            Assert.AreSame(_world, readout.BoundWorld);
+            Assert.AreEqual(default(EntityQuery), Query(views, "_entityQuery"));
+            Assert.AreEqual(default(EntityQuery), Query(readout, "_query"));
+            Object.Destroy(_screen);
+            yield return null;
+            Assert.IsTrue(_screen == null);
+            Assert.IsTrue(_world.IsCreated);
+        }
+
+        [UnityTest]
+        public IEnumerator EntityViewsAndReadoutsReleaseQueriesAcrossWorldsAndDestruction()
+        {
+            _world = new World("Persistent UI");
+            for (var cycle = 0; cycle < 2; cycle++)
+            {
+                _screen = new GameObject("Entity views");
+                _screen.SetActive(false);
+                var views = _screen.AddComponent<TestEntityViews>();
+                var readout = _screen.AddComponent<TestHudView>();
+                var target = _world.EntityManager.CreateEntity(typeof(TestHudData));
+                _world.EntityManager.SetComponentData(target, new TestHudData { Health = 23 });
+                views.Bind(_world);
+                readout.Target = target;
+                readout.Bind(_world);
+                _screen.SetActive(true);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(target, readout.Target);
+                Assert.IsTrue(readout.HasValue);
+                Assert.AreEqual(23, readout.Shown.Health);
+                var viewQuery = Query(views, "_entityQuery");
+                var readQuery = Query(readout, "_query");
+                Assert.IsTrue(_world.EntityManager.IsQueryValid(viewQuery));
+                Assert.IsTrue(_world.EntityManager.IsQueryValid(readQuery));
+                views.Bind(_world);
+                readout.Bind(_world);
+                _screen.SetActive(false);
+                _screen.SetActive(true);
+                Assert.AreEqual(viewQuery, Query(views, "_entityQuery"));
+                Assert.AreEqual(readQuery, Query(readout, "_query"));
+                Assert.AreEqual(target, readout.Target);
+                using (var other = new World("Replacement UI"))
+                {
+                    views.Bind(other);
+                    readout.Bind(other);
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(viewQuery));
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(readQuery));
+                    Assert.AreEqual(Entity.Null, readout.Target);
+                    viewQuery = Query(views, "_entityQuery");
+                    readQuery = Query(readout, "_query");
+                    Assert.IsTrue(other.EntityManager.IsQueryValid(viewQuery));
+                    Assert.IsTrue(other.EntityManager.IsQueryValid(readQuery));
+                    if (cycle == 0)
+                    {
+                        views.Bind(_world);
+                        readout.Bind(_world);
+                        Assert.IsFalse(other.EntityManager.IsQueryValid(viewQuery));
+                        Assert.IsFalse(other.EntityManager.IsQueryValid(readQuery));
+                        viewQuery = Query(views, "_entityQuery");
+                        readQuery = Query(readout, "_query");
+                        Assert.IsTrue(_world.EntityManager.IsQueryValid(viewQuery));
+                        Assert.IsTrue(_world.EntityManager.IsQueryValid(readQuery));
+                    }
+                }
+                _screen.SetActive(false);
+                Object.Destroy(_screen);
+                yield return null;
+                Assert.IsTrue(_screen == null);
+                if (cycle == 0)
+                {
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(viewQuery));
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(readQuery));
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CustomAwakeStillShowsDataAndTheSelectedBuffer()
+        {
+            _world = new World("Custom initialization");
+            var manager = _world.EntityManager;
+            var settings = manager.CreateEntity(typeof(TestSettingsData));
+            manager.SetComponentData(settings, new TestSettingsData { Coins = 5 });
+            manager.AddBuffer<TestBufferRow>(manager.CreateEntity()).Add(new TestBufferRow { Count = 2 });
+            var selected = manager.CreateEntity();
+            manager.AddBuffer<TestBufferRow>(selected).Add(new TestBufferRow { Count = 7 });
+            _screen = new GameObject("Custom views");
+            _screen.SetActive(false);
+            var view = _screen.AddComponent<CustomSettingsView>();
+            var rows = _screen.AddComponent<CustomBufferRows>();
+            view.Bind(_world);
+            rows.Bind(_world);
+            rows.Target = selected;
+            _screen.SetActive(true);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(5, view.Shown.Coins);
+            Assert.AreEqual(selected, rows.Target);
+            Assert.AreEqual(1, rows.Items.Count);
+            Assert.AreEqual(7, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+            var dataQuery = Query(view, "_singletonQuery");
+            var rowsQuery = Query(rows, "_ownerQuery");
+            Assert.IsTrue(manager.IsQueryValid(dataQuery));
+            Assert.IsTrue(manager.IsQueryValid(rowsQuery));
+            Object.Destroy(_screen);
+            yield return null;
+            Assert.IsFalse(manager.IsQueryValid(dataQuery));
+            Assert.IsFalse(manager.IsQueryValid(rowsQuery));
+        }
+
         static EntityQuery Query(object owner, string name)
         {
             for (var type = owner.GetType(); type != null; type = type.BaseType)

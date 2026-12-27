@@ -29,6 +29,24 @@ namespace TlUiPackage.Tests
     {
     }
 
+    public sealed class TestEntityViews : TlUiEntityViews<TestHudData>
+    {
+    }
+
+    public sealed class CustomSettingsView : TlUiData<TestSettingsData>
+    {
+        protected override void Awake()
+        {
+        }
+    }
+
+    public sealed class CustomBufferRows : TlUiBufferRows<TestBufferRow>
+    {
+        protected override void Awake()
+        {
+        }
+    }
+
     public struct TestBufferRow : IBufferElementData
     {
         public int Count;

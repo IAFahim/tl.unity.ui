@@ -68,7 +68,9 @@ namespace TlUi
 
         static unsafe bool SameBytes(T first, T second) => UnsafeUtility.MemCmp(&first, &second, UnsafeUtility.SizeOf<T>()) == 0;
 
-        protected virtual void Awake()
+        protected virtual void Awake() => Initialize();
+
+        void Initialize()
         {
             PropertyBag.Register(new TlUiValuePropertyBag<T>());
             _awake = true;
@@ -77,6 +79,12 @@ namespace TlUi
 
         protected virtual void Update()
         {
+            if (!_awake)
+            {
+                if (!gameObject.activeInHierarchy)
+                    return;
+                Initialize();
+            }
             if (!BoundWorldIsUsable() || _singletonQuery.IsEmptyIgnoreFilter)
                 return;
             _singletonQuery.CompleteDependency();

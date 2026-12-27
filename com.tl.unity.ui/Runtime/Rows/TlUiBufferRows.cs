@@ -83,7 +83,9 @@ namespace TlUi
             return _hasQuery;
         }
 
-        protected virtual void Awake()
+        protected virtual void Awake() => Initialize();
+
+        void Initialize()
         {
             PropertyBag.Register(new TlUiValuePropertyBag<T>());
             _awake = true;
@@ -100,6 +102,12 @@ namespace TlUi
 
         protected virtual void Update()
         {
+            if (!_awake)
+            {
+                if (!gameObject.activeInHierarchy)
+                    return;
+                Initialize();
+            }
             if (!BoundWorldIsUsable())
             {
                 _target = Entity.Null;

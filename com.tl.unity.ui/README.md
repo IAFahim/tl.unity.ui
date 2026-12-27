@@ -220,7 +220,7 @@ public sealed class BagRows : TlUiBufferRows<InventorySlot>
 }
 ```
 
-By default the rows come from the first entity that has the buffer. Set **Target** (an Entity) from game code to show one entity's buffer instead, such as the local player's backpack. A Target that is gone, or has no buffer, shows no rows.
+By default the rows come from the first entity that has the buffer. Set **Target** (an Entity) from game code to show one entity's buffer instead, such as the local player's backpack. A Target that is gone, or has no buffer, shows no rows. When you bind the rows to another world, set Target again. They stay empty until you select an entity or set Target to Entity.Null to resume automatic selection.
 
 **Tl UI Entity Data** shows one entity's `IComponentData`. The game sets **Target**. Without **Panel** it is a panel's Data Source; with **Panel** and **Container Id** it binds one element of that panel, so one screen shows the player, the item in the hand and the backpack. Its values are read only: a TwoWay or ToSource binding on them logs a warning that names the binding.
 
@@ -249,6 +249,8 @@ UI Builder uses it only as a hint; at run time the script's data source wins. Do
 **Show First Found** (on by default) shows the first entity that has the values when no script sets **Target**, and picks again when that entity is gone, so a one-player screen needs nothing else. Turn it off when game code sets **Target**, for example one view per player. The values are read only, like Tl UI Entity Data: the packs' timeline clips change them. For UI Builder, `data-source-type` is `TlUi.Packs.TlUiStats, Tl.Unity.UI.Pack.Stats` or `TlUi.Packs.TlUiBag, Tl.Unity.UI.Pack.Inventory`.
 
 The view follows its panel's ECS world. To bind a view to a specific world in game code, call `Bind(world)` before setting `Target`. Assign a new target after changing worlds.
+
+You can call `Bind(world)` and set `Target` before activating the screen. The first binding keeps your selection. Rebinding to the same world keeps it too. You can also send panel commands before activation. If you override `Awake` on a data source or entity view, call `base.Awake()` to register its UI Toolkit properties immediately. If you override `OnDestroy`, call `base.OnDestroy()` to release the query while the world is still running.
 
 **Tl UI Entity Views** gives every entity with an unmanaged component a view from a UXML template inside a container target, placed over the entity on screen each frame and bound to that entity's component: nameplates, health bars, markers. Views of destroyed entities are hidden and reused.
 

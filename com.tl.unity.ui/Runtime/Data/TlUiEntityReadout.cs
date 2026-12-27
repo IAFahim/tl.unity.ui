@@ -32,6 +32,7 @@ namespace TlUi
         World _explicitWorld;
         World _boundWorld;
         EntityQuery _query;
+        bool _hasQuery;
         TlUiPanel _sourcePanel;
         VisualElement _container;
         bool _anythingShown;
@@ -76,6 +77,7 @@ namespace TlUi
         {
             _explicitWorld = world;
             ChangeWorld(world);
+            EnsureQuery();
         }
 
         void ITlUiReadoutSource.FollowPanel(TlUiPanel panel) => _sourcePanel = panel;
@@ -90,16 +92,26 @@ namespace TlUi
                 Target = Entity.Null;
             }
             _boundWorld = world;
-            if (world != null && world.IsCreated)
-                _query = world.EntityManager.CreateEntityQuery(ShownFrom);
             _anythingShown = false;
+        }
+
+        bool EnsureQuery()
+        {
+            if (_hasQuery)
+                return true;
+            if (_boundWorld == null || !_boundWorld.IsCreated || !gameObject.activeInHierarchy)
+                return false;
+            _query = _boundWorld.EntityManager.CreateEntityQuery(ShownFrom);
+            _hasQuery = true;
+            return true;
         }
 
         void DisposeQuery()
         {
-            if (_boundWorld != null && _boundWorld.IsCreated)
+            if (_hasQuery && _boundWorld.IsCreated)
                 _query.Dispose();
             _query = default;
+            _hasQuery = false;
         }
 
         bool Shows(EntityManager manager, Entity entity) => entity != Entity.Null && manager.Exists(entity) && manager.HasComponent(entity, ShownFrom);
@@ -118,6 +130,7 @@ namespace TlUi
         protected virtual void Awake()
         {
             PropertyBag.Register(new TlUiEntityValuePropertyBag<TShown>());
+            EnsureQuery();
         }
 
         protected virtual void OnDestroy() => DisposeQuery();
@@ -134,6 +147,8 @@ namespace TlUi
                 Publish(false, default);
                 return;
             }
+            if (!EnsureQuery())
+                return;
             var manager = _boundWorld.EntityManager;
             _query.CompleteDependency();
             var findsTarget = FindsItsOwnTarget;
