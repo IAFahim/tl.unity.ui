@@ -13,6 +13,8 @@ namespace TlUi
         readonly PropertyPath _pathToData = new PropertyPath(nameof(TlUiValue<T>.Value));
         World _boundWorld;
         EntityQuery _singletonQuery;
+        bool _hasQuery;
+        bool _awake;
         bool _anythingShown;
 
         public object Source => _shown;
@@ -27,31 +29,62 @@ namespace TlUi
 
         public void Bind(World world)
         {
-            _boundWorld = world;
-            _singletonQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadWrite<T>());
             _anythingShown = false;
+            if (_boundWorld == world)
+                return;
+            DisposeQuery();
+            _boundWorld = world;
+            EnsureQuery();
         }
+
+        void EnsureQuery()
+        {
+            if (!_awake || _hasQuery || _boundWorld == null || !_boundWorld.IsCreated)
+                return;
+            _singletonQuery = _boundWorld.EntityManager.CreateEntityQuery(ComponentType.ReadWrite<T>());
+            _hasQuery = true;
+        }
+
+        void DisposeQuery()
+        {
+            if (_hasQuery && _boundWorld != null && _boundWorld.IsCreated)
+                _singletonQuery.Dispose();
+            _singletonQuery = default;
+            _hasQuery = false;
+        }
+
+        protected virtual void OnDestroy() => DisposeQuery();
 
         bool BoundWorldIsUsable()
         {
             if (_boundWorld != null && _boundWorld.IsCreated)
-                return true;
+                return _hasQuery;
             var defaultWorld = World.DefaultGameObjectInjectionWorld;
             if (defaultWorld == null || !defaultWorld.IsCreated)
                 return false;
             Bind(defaultWorld);
-            return true;
+            return _hasQuery;
         }
 
         static unsafe bool SameBytes(T first, T second) => UnsafeUtility.MemCmp(&first, &second, UnsafeUtility.SizeOf<T>()) == 0;
 
-        protected virtual void Awake()
+        protected virtual void Awake() => Initialize();
+
+        void Initialize()
         {
             PropertyBag.Register(new TlUiValuePropertyBag<T>());
+            _awake = true;
+            EnsureQuery();
         }
 
         protected virtual void Update()
         {
+            if (!_awake)
+            {
+                if (!gameObject.activeInHierarchy)
+                    return;
+                Initialize();
+            }
             if (!BoundWorldIsUsable() || _singletonQuery.IsEmptyIgnoreFilter)
                 return;
             _singletonQuery.CompleteDependency();

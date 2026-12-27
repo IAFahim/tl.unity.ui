@@ -15,9 +15,22 @@ namespace TlUi
         readonly PropertyPath _pathToRow = new PropertyPath(nameof(TlUiValue<T>.Value));
         World _boundWorld;
         EntityQuery _ownerQuery;
+        bool _hasQuery;
+        bool _awake;
         long _countVersion;
 
-        public Entity Target { get; set; }
+        Entity _target;
+        bool _explicitTarget;
+
+        public Entity Target
+        {
+            get => _target;
+            set
+            {
+                _target = value;
+                _explicitTarget = value != Entity.Null;
+            }
+        }
 
         public IList Items => _rows;
 
@@ -29,34 +42,82 @@ namespace TlUi
 
         public void Bind(World world)
         {
+            if (_boundWorld == world)
+                return;
+            if (_boundWorld != null)
+            {
+                _target = Entity.Null;
+                ClearRows();
+            }
+            DisposeQuery();
             _boundWorld = world;
-            _ownerQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>());
+            EnsureQuery();
         }
+
+        void EnsureQuery()
+        {
+            if (!_awake || _hasQuery || _boundWorld == null || !_boundWorld.IsCreated)
+                return;
+            _ownerQuery = _boundWorld.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>());
+            _hasQuery = true;
+        }
+
+        void DisposeQuery()
+        {
+            if (_hasQuery && _boundWorld != null && _boundWorld.IsCreated)
+                _ownerQuery.Dispose();
+            _ownerQuery = default;
+            _hasQuery = false;
+        }
+
+        protected virtual void OnDestroy() => DisposeQuery();
 
         bool BoundWorldIsUsable()
         {
             if (_boundWorld != null && _boundWorld.IsCreated)
-                return true;
+                return _hasQuery;
             var defaultWorld = World.DefaultGameObjectInjectionWorld;
             if (defaultWorld == null || !defaultWorld.IsCreated)
                 return false;
             Bind(defaultWorld);
-            return true;
+            return _hasQuery;
         }
 
-        protected virtual void Awake()
+        protected virtual void Awake() => Initialize();
+
+        void Initialize()
         {
             PropertyBag.Register(new TlUiValuePropertyBag<T>());
+            _awake = true;
+            EnsureQuery();
+        }
+
+        void ClearRows()
+        {
+            if (_rows.Count == 0)
+                return;
+            _rows.Clear();
+            _countVersion++;
         }
 
         protected virtual void Update()
         {
+            if (!_awake)
+            {
+                if (!gameObject.activeInHierarchy)
+                    return;
+                Initialize();
+            }
             if (!BoundWorldIsUsable())
+            {
+                _target = Entity.Null;
+                ClearRows();
                 return;
+            }
             var manager = _boundWorld.EntityManager;
             _ownerQuery.CompleteDependency();
             var owner = Target;
-            if (owner == Entity.Null && !_ownerQuery.IsEmpty)
+            if (!_explicitTarget && !_ownerQuery.IsEmpty)
             {
                 using var owners = _ownerQuery.ToEntityArray(Allocator.Temp);
                 owner = owners[0];

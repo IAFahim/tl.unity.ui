@@ -1,14 +1,19 @@
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using NUnit.Framework;
 using Tl.Generated;
 using Tl.Ui;
 using Tl.Unity;
+using Tl.Unity.Editor;
 using TlUi;
 using TlUi.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Playables;
 using UnityEngine.TestTools;
+using UnityEngine.Timeline;
 
 namespace TlUiPackage.EditorTests
 {
@@ -26,6 +31,32 @@ namespace TlUiPackage.EditorTests
             EditorSceneManager.SaveScene(screenScene);
             TlUiScreens.ForgetWhatWasFound();
             return created;
+        }
+
+        static TimelineAsset CreateShowTimeline(string assetPath)
+        {
+            var timeline = TlTimelines.CreateAsset();
+            AssetDatabase.CreateAsset(timeline, assetPath);
+            var track = timeline.CreateTrack<TlTrack>(null, "Show");
+            track.Template = new Tl_Ui_ShowClip_TlData();
+            var clip = track.CreateClip<TlClip>();
+            clip.start = 0.0;
+            clip.duration = 0.5;
+            EditorUtility.SetDirty(clip.asset);
+            EditorUtility.SetDirty(track);
+            EditorUtility.SetDirty(timeline);
+            AssetDatabase.SaveAssetIfDirty(timeline);
+            return timeline;
+        }
+
+        static TimelineAsset CreateOrdinaryTimeline(string assetPath)
+        {
+            var timeline = ScriptableObject.CreateInstance<TimelineAsset>();
+            AssetDatabase.CreateAsset(timeline, assetPath);
+            timeline.CreateTrack<ActivationTrack>(null, "Activation");
+            EditorUtility.SetDirty(timeline);
+            AssetDatabase.SaveAssetIfDirty(timeline);
+            return timeline;
         }
 
         [TearDown]
@@ -89,6 +120,220 @@ namespace TlUiPackage.EditorTests
             Assert.AreEqual(firstHost, TlUiScreens.TimelinesObjectFor(first.Timeline));
             Assert.AreEqual(secondHost, TlUiScreens.TimelinesObjectFor(second.Timeline));
             Assert.IsNull(TlUiScreens.FindOrOpenTimelinesObject(), "an unassigned screen has two possible hosts");
+        }
+
+        [Test]
+        public void SceneJsonKeepsTheScreensNumberedNamesAndPanelBindings()
+        {
+            var screen = ANewScreen();
+            var host = TlUiScreenMenu.OpenTimelinesObject(screen.Timelines).GetComponent<TlUiTimelines>();
+            host.TargetNames.Add("play");
+            var panel = screen.Screen.GetComponent<TlUiPanel>();
+            panel.Commands.Add(new UiCommand { TargetId = 1, On = UiCommandEvent.Click, Do = UiCommandAction.RestartTimeline });
+            panel.Targets.Add(new UiTarget { Id = 1, Selector = "#play" });
+            panel.TextSlots.Add("Play now");
+            panel.ClassSlots.Add("ready");
+            var directory = Path.Combine(Path.GetTempPath(), "tl-ui-json-" + System.Guid.NewGuid().ToString("N"));
+            var selection = Selection.objects;
+            try
+            {
+                Selection.objects = new Object[] { host.gameObject, screen.Screen };
+                Assert.IsTrue(Tl.Unity.Editor.TlExport.CanExport);
+                Tl.Unity.Editor.TlExport.Write(directory);
+                var sidecar = Path.Combine(directory, "export.ui.json");
+                using var document = JsonDocument.Parse(File.ReadAllBytes(sidecar));
+                var row = document.RootElement.GetProperty("screens")[0];
+                Assert.AreEqual(screen.Timeline.name, row.GetProperty("slots")[0].GetString());
+                Assert.AreEqual("play", row.GetProperty("targets")[1].GetString());
+                var view = row.GetProperty("panels")[0];
+                Assert.AreEqual("ready", view.GetProperty("classes")[0].GetString());
+                Assert.AreEqual("Play now", view.GetProperty("texts")[0].GetString());
+                Assert.AreEqual("#play", view.GetProperty("targets")[0].GetProperty("selector").GetString());
+                Assert.AreEqual("RestartTimeline", view.GetProperty("commands")[0].GetProperty("action").GetString());
+                Assert.AreEqual(0, view.GetProperty("commands")[0].GetProperty("slot").GetInt32());
+                Assert.IsTrue(File.Exists(Path.Combine(directory, screen.Timeline.name + ".json")));
+                var before = Directory.GetFileSystemEntries(directory)
+                    .OrderBy(path => path, System.StringComparer.Ordinal)
+                    .ToDictionary(path => path, File.ReadAllBytes, System.StringComparer.Ordinal);
+                panel.Commands[0].TimelineSlot = 9;
+                Assert.Throws<System.InvalidOperationException>(() => Tl.Unity.Editor.TlSceneExport.Export(new[] { host.gameObject, screen.Screen }, directory));
+                Assert.AreEqual(document.RootElement.GetRawText(), File.ReadAllText(sidecar));
+
+                var plain = new GameObject("Plain Director");
+                var plainDirector = plain.AddComponent<PlayableDirector>();
+                var plainTimeline = CreateShowTimeline(HelpersFolder + "/Plain.playable");
+                plainDirector.playableAsset = plainTimeline;
+                plainDirector.playOnAwake = true;
+                var stale = Assert.Throws<System.InvalidOperationException>(() => Tl.Unity.Editor.TlSceneExport.Export(new[] { plain }, directory));
+                StringAssert.Contains("export.ui.json", stale.Message);
+                StringAssert.Contains("fresh folder", stale.Message);
+                CollectionAssert.AreEqual(before.Keys, Directory.GetFileSystemEntries(directory).OrderBy(path => path, System.StringComparer.Ordinal));
+                foreach (var entry in before)
+                    CollectionAssert.AreEqual(entry.Value, File.ReadAllBytes(entry.Key));
+
+                var fresh = Path.Combine(directory, "fresh");
+                Assert.IsTrue(File.Exists(Tl.Unity.Editor.TlSceneExport.Export(new[] { plain }, fresh)));
+                Assert.IsTrue(File.Exists(Path.Combine(fresh, plainTimeline.name + ".json")));
+                Assert.IsFalse(File.Exists(Path.Combine(fresh, "export.ui.json")));
+            }
+            finally
+            {
+                Selection.objects = selection;
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void SceneJsonRejectsUnexportedSlotEvenWhenAnotherExportedTimelineSharesItsName()
+        {
+            var first = ANewScreen();
+            var second = TlUiScreenMenu.Create(HelpersFolder);
+            var firstHost = TlUiScreenMenu.OpenTimelinesObject(first.Timelines).GetComponent<TlUiTimelines>();
+            var secondHost = TlUiScreenMenu.OpenTimelinesObject(second.Timelines).GetComponent<TlUiTimelines>();
+            firstHost.gameObject.name = "First Screen";
+            secondHost.gameObject.name = "Second Screen";
+            first.Screen.name = "First Panel";
+            second.Screen.name = "Second Panel";
+            AssetDatabase.CreateFolder(HelpersFolder, "Ordinary");
+            AssetDatabase.CreateFolder(HelpersFolder, "Exported");
+            var ordinaryJump = CreateOrdinaryTimeline(HelpersFolder + "/Ordinary/Jump.playable");
+            var exportedJump = CreateShowTimeline(HelpersFolder + "/Exported/Jump.playable");
+            Assert.AreEqual("Jump", ordinaryJump.name);
+            Assert.AreEqual("Jump", exportedJump.name);
+            Assert.AreNotSame(ordinaryJump, exportedJump);
+            Assert.AreEqual(1, TlUiScreens.AddExistingTimeline(firstHost, ordinaryJump));
+            Assert.AreEqual(1, TlUiScreens.AddExistingTimeline(secondHost, exportedJump));
+            first.Screen.GetComponent<TlUiPanel>().Commands.Add(new UiCommand
+            {
+                TargetId = 0,
+                On = UiCommandEvent.Click,
+                Do = UiCommandAction.RestartTimeline,
+                TimelineSlot = 1
+            });
+            var directory = Path.Combine(Path.GetTempPath(), "tl-ui-same-name-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var error = Assert.Throws<System.InvalidOperationException>(() =>
+                    TlSceneExport.Export(new[] { firstHost.gameObject, first.Screen, secondHost.gameObject, second.Screen }, directory));
+                StringAssert.Contains("First Screen", error.Message);
+                StringAssert.Contains("Jump", error.Message);
+                Assert.IsFalse(Directory.Exists(directory));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void SceneJsonAllowsTwoScreensToShareOneExportedTimelineAsset()
+        {
+            var first = ANewScreen();
+            var second = TlUiScreenMenu.Create(HelpersFolder);
+            var firstHost = TlUiScreenMenu.OpenTimelinesObject(first.Timelines).GetComponent<TlUiTimelines>();
+            var secondHost = TlUiScreenMenu.OpenTimelinesObject(second.Timelines).GetComponent<TlUiTimelines>();
+            firstHost.gameObject.name = "First Screen";
+            secondHost.gameObject.name = "Second Screen";
+            first.Screen.name = "First Panel";
+            second.Screen.name = "Second Panel";
+            var sharedJump = CreateShowTimeline(HelpersFolder + "/Jump.playable");
+            Assert.AreEqual(1, TlUiScreens.AddExistingTimeline(firstHost, sharedJump));
+            Assert.AreEqual(1, TlUiScreens.AddExistingTimeline(secondHost, sharedJump));
+            first.Screen.GetComponent<TlUiPanel>().Commands.Add(new UiCommand
+            {
+                TargetId = 0,
+                On = UiCommandEvent.Click,
+                Do = UiCommandAction.RestartTimeline,
+                TimelineSlot = 1
+            });
+            second.Screen.GetComponent<TlUiPanel>().Commands.Add(new UiCommand
+            {
+                TargetId = 0,
+                On = UiCommandEvent.Click,
+                Do = UiCommandAction.RestartTimeline,
+                TimelineAsset = sharedJump,
+                HasTimelineAsset = true
+            });
+            var directory = Path.Combine(Path.GetTempPath(), "tl-ui-shared-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                TlSceneExport.Export(new[] { firstHost.gameObject, first.Screen, secondHost.gameObject, second.Screen }, directory);
+                var sidecar = Path.Combine(directory, "export.ui.json");
+                Assert.IsTrue(File.Exists(Path.Combine(directory, "export.scene.json")));
+                Assert.IsTrue(File.Exists(sidecar));
+                Assert.IsTrue(File.Exists(Path.Combine(directory, "Jump.json")));
+                Assert.IsTrue(File.Exists(Path.Combine(directory, first.Timeline.name + ".json")));
+                Assert.IsTrue(File.Exists(Path.Combine(directory, second.Timeline.name + ".json")));
+                using var document = JsonDocument.Parse(File.ReadAllBytes(sidecar));
+                var screens = document.RootElement.GetProperty("screens").EnumerateArray().ToArray();
+                Assert.AreEqual(2, screens.Length);
+                Assert.AreEqual("First Screen", screens[0].GetProperty("name").GetString());
+                Assert.AreEqual("Jump", screens[0].GetProperty("slots")[1].GetString());
+                Assert.AreEqual(1, screens[0].GetProperty("panels")[0].GetProperty("commands")[0].GetProperty("slot").GetInt32());
+                Assert.AreEqual("Second Screen", screens[1].GetProperty("name").GetString());
+                Assert.AreEqual("Jump", screens[1].GetProperty("slots")[1].GetString());
+                Assert.AreEqual(1, screens[1].GetProperty("panels")[0].GetProperty("commands")[0].GetProperty("slot").GetInt32());
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
+        [Test]
+        public void SceneJsonPreservesNullSlotsAndRejectsCommandsTargetingThem()
+        {
+            var screen = ANewScreen();
+            var host = TlUiScreenMenu.OpenTimelinesObject(screen.Timelines).GetComponent<TlUiTimelines>();
+            var panel = screen.Screen.GetComponent<TlUiPanel>();
+            var afterGap = CreateShowTimeline(HelpersFolder + "/AfterGap.playable");
+            var alsoPlays = TlInspectorModel.AlsoPlays(host.GetComponent<PlayableDirector>(), true);
+            alsoPlays.Timelines.Add(null);
+            alsoPlays.Timelines.Add(afterGap);
+            panel.Commands.Add(new UiCommand
+            {
+                TargetId = 0,
+                On = UiCommandEvent.Click,
+                Do = UiCommandAction.RestartTimeline,
+                TimelineSlot = 2
+            });
+            var directory = Path.Combine(Path.GetTempPath(), "tl-ui-null-slot-" + System.Guid.NewGuid().ToString("N"));
+            var rejectedDirectory = Path.Combine(Path.GetTempPath(), "tl-ui-null-slot-rejected-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                TlSceneExport.Export(new[] { host.gameObject, screen.Screen }, directory);
+                var sidecar = Path.Combine(directory, "export.ui.json");
+                Assert.IsTrue(File.Exists(Path.Combine(directory, afterGap.name + ".json")));
+                using var document = JsonDocument.Parse(File.ReadAllBytes(sidecar));
+                var row = document.RootElement.GetProperty("screens")[0];
+                var slots = row.GetProperty("slots");
+                Assert.AreEqual(3, slots.GetArrayLength());
+                Assert.AreEqual(screen.Timeline.name, slots[0].GetString());
+                Assert.AreEqual(JsonValueKind.Null, slots[1].ValueKind);
+                Assert.AreEqual(afterGap.name, slots[2].GetString());
+                Assert.AreEqual(2, row.GetProperty("panels")[0].GetProperty("commands")[0].GetProperty("slot").GetInt32());
+
+                panel.Commands[0].TimelineSlot = 1;
+                Assert.Throws<System.InvalidOperationException>(() =>
+                    TlSceneExport.Export(new[] { host.gameObject, screen.Screen }, rejectedDirectory));
+                Assert.IsFalse(Directory.Exists(rejectedDirectory));
+
+                panel.Commands[0].TimelineAsset = null;
+                panel.Commands[0].HasTimelineAsset = true;
+                Assert.Throws<System.InvalidOperationException>(() =>
+                    TlSceneExport.Export(new[] { host.gameObject, screen.Screen }, rejectedDirectory));
+                Assert.IsFalse(Directory.Exists(rejectedDirectory));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+                if (Directory.Exists(rejectedDirectory))
+                    Directory.Delete(rejectedDirectory, true);
+            }
         }
 
         [Test]

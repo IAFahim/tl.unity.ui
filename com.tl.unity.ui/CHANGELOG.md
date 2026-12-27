@@ -3,7 +3,9 @@
 ## Unreleased
 
 ### Changed
-- Depends on `com.tl.unity` `0.3.0-preview.1` (was `0.2.0-preview.1`), the first release with `TlPreview.Evaluated`, `Version`, `Record` and `TickOf`, which the scrub preview needs; and asks for Unity `7000.0.0a22` (was `0a20`), the oldest editor that `com.tl.unity` accepts.
+- Install it from `https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main` alongside `com.tl.unity` `0.4.0-preview.1` from [tl](https://github.com/IAFahim/tl). The .NET UI rules and tests build against the tl commit in `external/tl-kinds`. [Three-package installation](https://github.com/IAFahim/tl.unity.ui/blob/main/README.md#install).
+- `com.tl.unity` no longer installs `com.unity.entities.graphics`. Add `7.0.0` yourself to see the enemies in the Inventory sample.
+- Scene export needs `com.tl.unity` from tl at or after the merge of [pull request 822](https://github.com/IAFahim/tl/pull/822) to stop when a scene without screens goes into a folder that still holds an older `export.ui.json`. Earlier tl commits have the same version, `0.4.0-preview.1`, and leave that file in place.
 
 ### Added
 - **Tl UI Stats View** and **Tl UI Bag View**: ready data sources for the Tl Stats and Inventory packs, so a screen shows health, attack and item counts with no code. They compile only when `com.tl.pack.stats` or `com.tl.pack.inventory` is installed. **Show First Found** picks the first entity with the pack's values when no script sets Target (Studio audit 2026-12-18, gap 24). New tests: `Tl.Unity.UI.Packs.Tests`.
@@ -13,6 +15,10 @@
 - Hud sample: a hand (Hand View with Target) and a backpack (Backpack Rows with Target) with a Swap button, and `data-source-type` on the hand section and the row template.
 
 ### Fixed
+- Closing a screen releases the queries its panel, singleton data, buffer rows, entity readouts and entity views own. A screen cancelled before its first activation keeps no queries, even when it sends commands. Repeatedly binding entity views to the same world reuses their query. Binding and hiding a screen in a controller’s Awake before its views wake leaves no queries. Singleton data, buffer rows, entity views and readouts also initialize on their first update when a subclass skips the base Awake (#19).
+- When a signal handler disables or rebinds its panel, the panel stops processing the old signal and focus batch (#20). Commands check that the cached host still matches the screen and has the required inbox (#21).
+- Panels sharing a host in one world combine their input state. Disabling or rebinding a panel removes its contribution (#22). Buffer rows with an explicit Target wait for a new selection after a world switch, even if the old entity handle also exists there (#23).
+- Scene export checks the timeline asset in each screen slot. A different exported timeline with the same name can no longer stand in for it (tl #806). The export tests cover a stale UI sidecar when a scene without screens replaces one with screens (tl #807).
 - An Animate clip on **Value** now moves whole-number controls too (Slider Int, Integer Field and any `INotifyValueChanged<int>`), rounding to the nearest whole number, and gives back their authored value when no clip is on. Before, only float controls (Slider, ProgressBar, Tl Radial Fill) moved; whole-number ones stayed still with no warning (Studio audit 2026-12-18, gap 38). New test: `AnimateValueMovesWholeNumberControlsAndGivesBackTheirAuthoredValue`.
 - Hud and Basics samples: the grey captions (Health, Coins, Time, Hand, Backpack) and the Basics caption and progress bar sat straight on the sky and could not be read. The Hud now draws on a dark card and the Basics caption and progress bar on the same card colour as its other rows.
 - Menu sample: the main screen no longer disappears half a second after Play. Its two screen timelines ended with **Hold**, and a held timeline stops applying its Show clip. They now **Loop**; **Build Menu** switches existing screen timelines over. The test now waits three timeline lengths of game time instead of 60 frames, which could pass before the timeline ended, and its 0 B window spans two loops (#3).

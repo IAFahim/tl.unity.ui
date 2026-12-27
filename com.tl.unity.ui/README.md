@@ -10,15 +10,17 @@ The clips and their rules are engine-free and live in `com.tl.ui`; this package 
 
 ## Install
 
-This package and `com.tl.ui` live in [IAFahim/tl.unity.ui](https://github.com/IAFahim/tl.unity.ui). `com.tl.unity` lives in [IAFahim/tl.unity](https://github.com/IAFahim/tl.unity). Add all three to `Packages/manifest.json`. List all three, because a Git package cannot pull another Git package:
+This package and `com.tl.ui` come from [tl.unity.ui](https://github.com/IAFahim/tl.unity.ui). Playback, `com.tl.unity`, comes from [tl](https://github.com/IAFahim/tl). Add all three to `dependencies` in `Packages/manifest.json`:
 
 ```json
-"com.tl.unity": "https://github.com/IAFahim/tl.unity.git?path=/com.tl.unity#main",
+"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#main",
 "com.tl.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main",
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
 
-A fresh Unity 7 project (`7000.0.0a22` or newer) with exactly these lines compiles and passes the package tests (replace `#main` with a release tag such as `#v0.3.0-preview.6` if you want a snapshot). To edit the packages, clone the repos and use `file:` paths to the package folders instead.
+To see the enemies in the **Inventory** sample, use a URP project and also add `"com.unity.entities.graphics": "7.0.0"`. `com.tl.unity` does not install it.
+
+Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set TL_UNITY_PACKS=ui for Stats and Inventory.
 
 ## Set up a screen
 
@@ -218,7 +220,7 @@ public sealed class BagRows : TlUiBufferRows<InventorySlot>
 }
 ```
 
-By default the rows come from the first entity that has the buffer. Set **Target** (an Entity) from game code to show one entity's buffer instead, such as the local player's backpack. A Target that is gone, or has no buffer, shows no rows.
+By default the rows come from the first entity that has the buffer. Set **Target** (an Entity) from game code to show one entity's buffer instead, such as the local player's backpack. A Target that is gone, or has no buffer, shows no rows. When you bind the rows to another world, set Target again. They stay empty until you select an entity or set Target to Entity.Null to resume automatic selection.
 
 **Tl UI Entity Data** shows one entity's `IComponentData`. The game sets **Target**. Without **Panel** it is a panel's Data Source; with **Panel** and **Container Id** it binds one element of that panel, so one screen shows the player, the item in the hand and the backpack. Its values are read only: a TwoWay or ToSource binding on them logs a warning that names the binding.
 
@@ -237,7 +239,7 @@ To let UI Builder list the fields while you design, set `data-source-type` on th
 
 UI Builder uses it only as a hint; at run time the script's data source wins. Do the same on a row template's root with the buffer element type. The Hud sample shows a hand and a backpack this way.
 
-**Ready views for the Tl packs.** When the project has `com.tl.pack.stats` or `com.tl.pack.inventory`, two views show those packs with no code. Add one to the screen (**Add Component > Tl UI**), then drag it into the Tl UI Panel's **Data Source**, or set its **Panel** and **Container Id** to fill one element.
+**Ready views for the Tl packs.** When the project has [`com.tl.pack.stats`](https://github.com/IAFahim/tl/tree/main/packs/Stats) or [`com.tl.pack.inventory`](https://github.com/IAFahim/tl/tree/main/packs/Inventory), two views show those packs with no code. Add one to the screen (**Add Component > Tl UI**), then drag it into the Tl UI Panel's **Data Source**, or set its **Panel** and **Container Id** to fill one element.
 
 | View | Shows | Names to bind |
 |---|---|---|
@@ -247,6 +249,8 @@ UI Builder uses it only as a hint; at run time the script's data source wins. Do
 **Show First Found** (on by default) shows the first entity that has the values when no script sets **Target**, and picks again when that entity is gone, so a one-player screen needs nothing else. Turn it off when game code sets **Target**, for example one view per player. The values are read only, like Tl UI Entity Data: the packs' timeline clips change them. For UI Builder, `data-source-type` is `TlUi.Packs.TlUiStats, Tl.Unity.UI.Pack.Stats` or `TlUi.Packs.TlUiBag, Tl.Unity.UI.Pack.Inventory`.
 
 The view follows its panel's ECS world. To bind a view to a specific world in game code, call `Bind(world)` before setting `Target`. Assign a new target after changing worlds.
+
+You can call `Bind(world)` and set `Target` before activating the screen. The first binding keeps your selection. Rebinding to the same world keeps it too. You can also send panel commands before activation. If you override `Awake` on a data source or entity view, call `base.Awake()` to register its UI Toolkit properties immediately. If you override `OnDestroy`, call `base.OnDestroy()` to release the query while the world is still running.
 
 **Tl UI Entity Views** gives every entity with an unmanaged component a view from a UXML template inside a container target, placed over the entity on screen each frame and bound to that entity's component: nameplates, health bars, markers. Views of destroyed entities are hidden and reused.
 
@@ -262,7 +266,7 @@ public sealed class NameplateViews : TlUiEntityViews<Nameplate>
 
 ## Measured
 
-Measured on Unity 7000.0.0a16 with 0.1.x, `-batchmode -nographics`, PlayMode tests in a fresh project whose only extra packages are these three; the same checks pass on 7000.0.0a20 with 0.2.0:
+Historical measurements before integration on Unity 7000.0.0a16 with 0.1.x, `-batchmode -nographics`, PlayMode tests in a fresh project whose only extra packages are these three; the same checks pass on 7000.0.0a20 with 0.2.0:
 
 - Basics: every block matches its clip to the tick (a 0 to 1 s clip at 60 Hz is on for ticks 0 to 59). On the third play the Tl UI Panel's code allocates 0 B (over 19,025 to 34,369 frames, depending on the run).
 - Hud: Tl UI Data and Tl UI Panel allocate 0 B over 240 frames in which the singleton changes every frame; the whole main thread allocated 158,776 B in those frames against 157,440 B with the data paused, so the binding updates add about 6 B per frame.
@@ -274,7 +278,7 @@ Measured on Unity 7000.0.0a16 with 0.1.x, `-batchmode -nographics`, PlayMode tes
 
 The first play of a timeline pays one-time costs: UI Toolkit focus and blur paths, Attach creating its template, Tl filling its per-stage event cache. Rendering was not part of these runs.
 
-## Production checks
+## Production checks before integration
 
 | Check | Result |
 |---|---|
@@ -292,7 +296,7 @@ The first play of a timeline pays one-time costs: UI Toolkit focus and blur path
 - Before `0.3.0-preview.6`, a CoreCLR player occasionally hit one-time lazy `TlUiConverters` string allocations (`24 B`) or an `88 B` style/layout pass (`0 B` with IL2CPP). `0.3.0-preview.6` pre-warms common `tl-integer`, `tl-percent`, and `tl-clock` string caches on registration (`0 B` across 3/3 Windows CoreCLR runs).
 - Tl UI Panel reads the pointer before applying clips, so it never forces UI Toolkit's style and layout pass early inside its own update. `Pick` starts with `ValidateLayout()`.
 
-The smoke scene and the player build script live in a separate test project. They are not shipped in the package.
+The smoke scene and player build script used for those measurements lived in a separate test project.
 
 Not checked yet on `0.3.0-preview.6`:
 - Windows IL2CPP player build and re-running Linux players on `0.3.0-preview.6`;
@@ -303,7 +307,7 @@ Not checked yet on `0.3.0-preview.6`:
 
 ## Limits
 
-- Scrub preview and the Timeline **+** menu use `com.tl.unity`'s own hooks: `TlPreview.Evaluated`, `Version` and `Record`, and `[assembly: TlMenuEntries]` (merged on `tl.unity` `main` via IAFahim/tl.unity#51).
+- Scrub preview and the Timeline **+** menu use `com.tl.unity`'s own hooks: `TlPreview.Evaluated`, `Version` and `Record`, and `[assembly: TlMenuEntries]`.
 - 64 Ids (or names) and 8 slots of each kind per screen; at most 16 properties animate at once (held ones count).
 - Every MonoBehaviour (a Tl UI Buffer Rows or Tl UI Data subclass too) goes in a file named after it. On 7000.0.0a20, one declared in a file named after another class saves without a script reference and is missing when the scene loads.
 - Ids are shared by every timeline in the World: any timeline with an Id 3 clip drives every target with Id 3.

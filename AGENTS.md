@@ -12,10 +12,10 @@ Two UPM packages that let a Unity 7 game drive UI Toolkit screens from Tl timeli
 
 | Layer | Package | Job | Input | Output |
 |---|---|---|---|---|
-| Rules | `com.tl.ui` | what each clip writes and how clips combine; engine-free, builds as .NET | clip data, ticks | `UiSwitches`, `UiChannels`, a look per target |
-| Host | `com.tl.unity.ui` | applies looks to UI Toolkit, binds ECS data, sends input back | Tl columns, ECS singletons and buffers, UI Toolkit events | element styles and classes, inbox buffers, timeline requests |
+| Rules | [`com.tl.ui`](com.tl.ui/) | what each clip writes and how clips combine; engine-free, builds as .NET | clip data, ticks | `UiSwitches`, `UiChannels`, a look per target |
+| Host | [`com.tl.unity.ui`](com.tl.unity.ui/) | applies looks to UI Toolkit, binds ECS data, sends input back | Tl columns, ECS singletons and buffers, UI Toolkit events | element styles and classes, inbox buffers, timeline requests |
 
-`com.tl.unity` (Tl playback) tracks [IAFahim/tl.unity](https://github.com/IAFahim/tl.unity) `main` (`TlPreview.Evaluated`/`Version`/`Record` and `[assembly: TlMenuEntries]` from IAFahim/tl.unity#51), tested on the newest Unity 7 (`7000.0.0a21`).
+Use [playback](https://github.com/IAFahim/tl/tree/main/unity/com.tl.unity/) from external/tl-kinds.
 
 ## Start here
 
@@ -32,15 +32,20 @@ Two UPM packages that let a Unity 7 game drive UI Toolkit screens from Tl timeli
 
 ```bash
 git clone --recurse-submodules https://github.com/IAFahim/tl.unity.ui.git
+cd tl.unity.ui
 ```
 
 ```bash
-dotnet test tl.unity.ui/com.tl.ui/Tests~/Tl.Ui.Tests
+dotnet test com.tl.ui/Tests~/Tl.Ui.Tests
 ```
 
 Then, in a fresh Unity 7 project:
 1. Add the packages with `file:` paths and `"testables": ["com.tl.unity.ui"]`. Unity hides warnings for Git-URL packages, so only a `file:` install shows them.
 2. Compile, and check `error CS` and own warnings are 0.
-3. Run EditMode tests (12: the Timeline menu, the target action, the Id guard for new names, scrub preview, the designer flow in Play mode, and the designer helpers), then PlayMode tests (31 package tests). Run PlayMode twice with the samples imported; the allocation checks must read 0 B both times.
+3. Run EditMode tests (17: the Timeline menu, the target action, the Id guard for new names, scrub preview, the designer flow in Play mode, and the designer helpers), then PlayMode tests (42 package tests plus 3 with both Stats and Inventory installed). Run PlayMode twice with the samples imported; the allocation checks must read 0 B both times.
 4. Import a sample, run its **Tl UI > Samples > Build** item, and run its test.
 5. Before a tag, install the exact commit by Git URL and run the PlayMode tests again.
+
+## Studio demo media
+
+The ten image URLs in [studio-demos.json](com.tl.unity.ui/studio-demos.json) use the [media release in IAFahim/tl.unity.ui](https://github.com/IAFahim/tl.unity.ui/releases/tag/media). Keep that repository, release and its asset URLs publicly accessible. Studio downloads the images from there when it displays the demos.

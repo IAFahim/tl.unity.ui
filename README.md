@@ -155,26 +155,28 @@ How dragging works:
 - **Add Class: the class has no style in your USS.** The class is added, but nothing changes how it looks.
 - **Unity is older than 7000.0.0a22.** This version needs Unity 7 (`7000.0.0a22` or newer), the oldest editor `com.tl.unity` accepts.
 
-## What is in this repo
+## Optional UI packages
 
 | Folder | Package | What it is |
 |---|---|---|
-| `com.tl.ui` | Tl UI | Engine-free UI clips and rules. It also builds as a plain .NET project. |
-| `com.tl.unity.ui` | Tl Unity UI | The Unity side: UI Toolkit, ECS, input, samples and tests. |
+| [`com.tl.ui`](com.tl.ui/) | Tl UI | Engine-free UI clips and rules. It also builds as a plain .NET project. |
+| [`com.tl.unity.ui`](com.tl.unity.ui/) | Tl Unity UI | The Unity side: UI Toolkit, ECS, input, samples and tests. |
 
-Both packages need `com.tl.unity`, the Tl playback package from [IAFahim/tl.unity](https://github.com/IAFahim/tl.unity).
+Both Unity packages use [Tl playback](https://github.com/IAFahim/tl/tree/main/unity/com.tl.unity/). The optional [Stats](https://github.com/IAFahim/tl/tree/main/packs/Stats/) and [Inventory](https://github.com/IAFahim/tl/tree/main/packs/Inventory/) packs enable the ready-made views for player stats and bags.
 
 ## Install
 
 Add these three lines to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.tl.unity": "https://github.com/IAFahim/tl.unity.git?path=/com.tl.unity#main",
+"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#main",
 "com.tl.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main",
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
 
-You need all three lines because a Git package cannot pull in another Git package. `IAFahim/tl.unity#51` is merged on `tl.unity` `main`, so `#main` tracks the latest tested releases without a commit-hash lock (replace `#main` with a tag such as `#v0.3.0-preview.6` to pin a snapshot). Unity resolves Entities, Input System and Timeline for you.
+List all three dependencies explicitly. To pin a version, give both UI packages the same UI commit, and `com.tl.unity` the tl commit that UI commit holds in `external/tl-kinds`. The package version does not identify the tl commit.
+
+To see the enemies in the **Inventory** sample, use a URP project and also add `"com.unity.entities.graphics": "7.0.0"`. `com.tl.unity` does not install it.
 
 ## Try it in five minutes
 
@@ -321,7 +323,7 @@ To animate the screen, give elements a Name in UI Builder and pick that name on 
 
 ## Status
 
-Preview, version `0.3.0-preview.6`. Checked on Unity `7000.0.0a21` on Windows 11 (`55750bc`, `com.tl.unity#main` at `4b23471`, `tl` submodule `d87d1998`), from both `file:` and fresh `#main` Git-URL installs:
+Historical results for the separate UI release `0.3.0-preview.6` before integration:
 - 0 compile errors and 0 warnings from these packages; Tl writes all 11 **+** menu entries itself.
 - 10 EditMode tests (`10/10` on both `file:` and `#main` Git-URL installs):
   - every block in the **+** menu;
@@ -340,24 +342,27 @@ Preview, version `0.3.0-preview.6`. Checked on Unity `7000.0.0a21` on Windows 11
 - Windows x64 CoreCLR player runs all five samples headless and passes `34/34` checks on 3 consecutive runs, including names resolving from ECS, a card dragged onto the table, and `0 B` in UI Toolkit's panel update over 240 ticks while Hud data changes every frame.
 - Linux CoreCLR and IL2CPP players (`34/34`, 3 and 2 runs, at `0.3.0-preview.4`) and windowed Editor checks (`0.3.0-preview.5`) were verified earlier; screenshots in `docs/` are from `0.3.0-preview.3`.
 
-Not checked yet on `0.3.0-preview.6`:
+Outstanding checks from `0.3.0-preview.6`:
 - Windows IL2CPP player build and re-running the Linux players on `0.3.0-preview.6`;
 - other platforms;
 - in a windowed Editor: double-clicking a `.playable`, the Hierarchy right-click items, **New timeline…** typed in its popup, and interactive clicks on `0.3.0-preview.6` (each is covered by EditMode tests of what it does);
 - newer Unity alphas.
-- since the run above: Animate **Value** on whole-number controls (#5) and its PlayMode test `AnimateValueMovesWholeNumberControlsAndGivesBackTheirAuthoredValue` have not been compiled or run in Unity yet.
+- since the run above: Animate **Value** on whole-number controls ([original issue 5](https://github.com/IAFahim/tl.unity.ui/issues/5)) and its PlayMode test `AnimateValueMovesWholeNumberControlsAndGivesBackTheirAuthoredValue` have not been compiled or run in Unity yet.
 
 ## Develop
 
 ```bash
 git clone --recurse-submodules https://github.com/IAFahim/tl.unity.ui.git
+cd tl.unity.ui
 ```
 
 ```bash
-dotnet test tl.unity.ui/com.tl.ui/Tests~/Tl.Ui.Tests
+dotnet test com.tl.ui/Tests~/Tl.Ui.Tests
 ```
 
-The .NET build of `com.tl.ui` finds Tl in the `external/tl-kinds` submodule. To work on the packages in a Unity project, point the manifest at the folders with `file:` paths.
+Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set TL_UNITY_PACKS=ui for Stats and Inventory.
+
+The EditMode tests need tl at or after the merge of [pull request 822](https://github.com/IAFahim/tl/pull/822) in `external/tl-kinds`. With an older tl, `SceneJsonKeepsTheScreensNumberedNamesAndPanelBindings` fails, because that tl does not check for a leftover `export.ui.json`.
 
 ## License
 

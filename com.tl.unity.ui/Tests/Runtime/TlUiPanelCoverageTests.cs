@@ -8,6 +8,7 @@ using Tl.Unity;
 using TlUi;
 using Unity.Entities;
 using Unity.Properties;
+using Unity.Scenes;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityEngine.Timeline;
@@ -15,6 +16,17 @@ using UnityEngine.UIElements;
 
 namespace TlUiPackage.Tests
 {
+    public sealed class BindThenHide : MonoBehaviour
+    {
+        void Awake()
+        {
+            var world = World.DefaultGameObjectInjectionWorld;
+            GetComponent<TestEntityViews>().Bind(world);
+            GetComponent<TestHudView>().Bind(world);
+            gameObject.SetActive(false);
+        }
+    }
+
     public class TlUiPanelCoverageTests
     {
         World _world;
@@ -534,6 +546,465 @@ namespace TlUiPackage.Tests
             finally
             {
                 Object.Destroy(second);
+            }
+        }
+
+        static EntityQuery[] Queries(TlUiPanel panel, TestSettingsView view, TestBufferRows rows) => new[]
+        {
+            Query(panel, "_switchesQuery"), Query(panel, "_channelsQuery"), Query(panel, "_signalsQuery"),
+            Query(panel, "_focusQuery"), Query(panel, "_hostsQuery"), Query(view, "_singletonQuery"), Query(rows, "_ownerQuery")
+        };
+
+        [UnityTest]
+        public IEnumerator CancelledScreensCanSendCommandsWithoutOwningQueries()
+        {
+            _world = new World("Persistent UI");
+            var manager = _world.EntityManager;
+            _host = manager.CreateEntity();
+            manager.AddBuffer<UiCommandInbox>(_host);
+            manager.AddBuffer<UiTimelineSlot>(_host).Add(new UiTimelineSlot { Timeline = new TlTimeline { Asset = new TlAssetId(1, 2, 3, 4) } });
+            manager.AddBuffer<TimelineRequest>(_host);
+            for (var cycle = 0; cycle < 3; cycle++)
+            {
+                _screen = new GameObject("Cancelled screen");
+                _screen.SetActive(false);
+                var panel = _screen.AddComponent<TlUiPanel>();
+                var view = _screen.AddComponent<TestSettingsView>();
+                var rows = _screen.AddComponent<TestBufferRows>();
+                panel.Bind(_world);
+                view.Bind(_world);
+                rows.Bind(_world);
+                Assert.AreSame(_world, panel.BoundWorld);
+                Assert.AreSame(_world, view.BoundWorld);
+                Assert.AreSame(_world, rows.BoundWorld);
+                CollectionAssert.AreEqual(new EntityQuery[7], Queries(panel, view, rows));
+                panel.SendToGame(10 + cycle, 0, 0);
+                panel.RequestTimeline(UiTimelineVerb.Play, 0);
+                Assert.AreEqual(10 + cycle, manager.GetBuffer<UiCommandInbox>(_host)[cycle].Code);
+                Assert.AreEqual(cycle + 1, manager.GetBuffer<TimelineRequest>(_host).Length);
+                CollectionAssert.AreEqual(new EntityQuery[7], Queries(panel, view, rows));
+                Object.Destroy(_screen);
+                yield return null;
+                Assert.IsTrue(_screen == null);
+                Assert.IsTrue(manager.Exists(_host));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ScreenQueriesSurviveReuseAndReleaseOnTeardown()
+        {
+            using var first = new World("Persistent UI");
+            var second = new World("Replacement UI");
+            try
+            {
+                for (var cycle = 0; cycle < 3; cycle++)
+                {
+                    _screen = new GameObject("Bound screen");
+                    if (cycle != 0)
+                        _screen.SetActive(false);
+                    var panel = _screen.AddComponent<TlUiPanel>();
+                    var view = _screen.AddComponent<TestSettingsView>();
+                    var rows = _screen.AddComponent<TestBufferRows>();
+                    void BindAll(World world)
+                    {
+                        panel.Bind(world);
+                        view.Bind(world);
+                        rows.Bind(world);
+                    }
+
+                    BindAll(first);
+                    if (cycle != 0)
+                    {
+                        using (var expired = new World("Cancelled UI"))
+                            BindAll(expired);
+                        BindAll(second);
+                        BindAll(first);
+                        CollectionAssert.AreEqual(new EntityQuery[7], Queries(panel, view, rows));
+                        _screen.SetActive(true);
+                    }
+                    var initial = Queries(panel, view, rows);
+                    foreach (var query in initial)
+                        Assert.IsTrue(first.EntityManager.IsQueryValid(query));
+                    for (var index = 0; index < 10; index++)
+                        BindAll(first);
+                    _screen.SetActive(false);
+                    _screen.SetActive(true);
+                    CollectionAssert.AreEqual(initial, Queries(panel, view, rows));
+                    BindAll(second);
+                    foreach (var query in initial)
+                        Assert.IsFalse(first.EntityManager.IsQueryValid(query));
+                    var current = Queries(panel, view, rows);
+                    foreach (var query in current)
+                        Assert.IsTrue(second.EntityManager.IsQueryValid(query));
+                    if (cycle == 2)
+                        second.Dispose();
+                    Object.Destroy(_screen);
+                    yield return null;
+                    if (second.IsCreated)
+                        foreach (var query in current)
+                            Assert.IsFalse(second.EntityManager.IsQueryValid(query));
+                }
+            }
+            finally
+            {
+                if (second.IsCreated)
+                    second.Dispose();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator EntityViewsHiddenBeforeAwakeLeaveNoQuery() => HideBeforeAwake(true);
+
+        [UnityTest]
+        public IEnumerator EntityReadoutsHiddenBeforeAwakeLeaveNoQuery() => HideBeforeAwake(false);
+
+        IEnumerator HideBeforeAwake(bool checkViews)
+        {
+            var world = World.DefaultGameObjectInjectionWorld;
+            Assert.IsNotNull(world);
+            var holder = new GameObject("Holder");
+            holder.SetActive(false);
+            var template = new GameObject("Template");
+            template.transform.SetParent(holder.transform);
+            template.AddComponent<BindThenHide>();
+            template.AddComponent<TestEntityViews>();
+            template.AddComponent<TestHudView>();
+            _screen = Object.Instantiate(template);
+            Object.Destroy(holder);
+            var views = _screen.GetComponent<TestEntityViews>();
+            var readout = _screen.GetComponent<TestHudView>();
+            Assert.IsFalse(_screen.activeSelf);
+            Assert.IsFalse(views.didAwake);
+            Assert.IsFalse(readout.didAwake);
+            Assert.AreSame(world, views.BoundWorld);
+            Assert.AreSame(world, readout.BoundWorld);
+            var query = checkViews ? Query(views, "_entityQuery") : Query(readout, "_query");
+            Object.Destroy(_screen);
+            yield return null;
+            Assert.IsTrue(_screen == null);
+            Assert.IsTrue(world.IsCreated);
+            Assert.IsFalse(world.EntityManager.IsQueryValid(query));
+        }
+
+        [UnityTest]
+        public IEnumerator CancelledEntityViewsAndReadoutsLeaveNoQueries()
+        {
+            _world = new World("Persistent UI");
+            _screen = new GameObject("Cancelled views");
+            _screen.SetActive(false);
+            var views = _screen.AddComponent<TestEntityViews>();
+            var readout = _screen.AddComponent<TestHudView>();
+            using (var temporary = new World("Temporary UI"))
+            {
+                views.Bind(temporary);
+                readout.Bind(temporary);
+                Assert.AreEqual(default(EntityQuery), Query(views, "_entityQuery"));
+                Assert.AreEqual(default(EntityQuery), Query(readout, "_query"));
+            }
+            views.Bind(_world);
+            readout.Bind(_world);
+            Assert.AreSame(_world, views.BoundWorld);
+            Assert.AreSame(_world, readout.BoundWorld);
+            Assert.AreEqual(default(EntityQuery), Query(views, "_entityQuery"));
+            Assert.AreEqual(default(EntityQuery), Query(readout, "_query"));
+            Object.Destroy(_screen);
+            yield return null;
+            Assert.IsTrue(_screen == null);
+            Assert.IsTrue(_world.IsCreated);
+        }
+
+        [UnityTest]
+        public IEnumerator EntityViewsAndReadoutsReleaseQueriesAcrossWorldsAndDestruction()
+        {
+            _world = new World("Persistent UI");
+            for (var cycle = 0; cycle < 2; cycle++)
+            {
+                _screen = new GameObject("Entity views");
+                _screen.SetActive(false);
+                var views = _screen.AddComponent<TestEntityViews>();
+                var readout = _screen.AddComponent<TestHudView>();
+                var target = _world.EntityManager.CreateEntity(typeof(TestHudData));
+                _world.EntityManager.SetComponentData(target, new TestHudData { Health = 23 });
+                views.Bind(_world);
+                readout.Target = target;
+                readout.Bind(_world);
+                _screen.SetActive(true);
+                yield return null;
+                yield return null;
+                Assert.AreEqual(target, readout.Target);
+                Assert.IsTrue(readout.HasValue);
+                Assert.AreEqual(23, readout.Shown.Health);
+                var viewQuery = Query(views, "_entityQuery");
+                var readQuery = Query(readout, "_query");
+                Assert.IsTrue(_world.EntityManager.IsQueryValid(viewQuery));
+                Assert.IsTrue(_world.EntityManager.IsQueryValid(readQuery));
+                views.Bind(_world);
+                readout.Bind(_world);
+                _screen.SetActive(false);
+                _screen.SetActive(true);
+                Assert.AreEqual(viewQuery, Query(views, "_entityQuery"));
+                Assert.AreEqual(readQuery, Query(readout, "_query"));
+                Assert.AreEqual(target, readout.Target);
+                using (var other = new World("Replacement UI"))
+                {
+                    if (cycle == 1)
+                        _screen.SetActive(false);
+                    views.Bind(other);
+                    readout.Bind(other);
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(viewQuery));
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(readQuery));
+                    Assert.AreEqual(Entity.Null, readout.Target);
+                    viewQuery = Query(views, "_entityQuery");
+                    readQuery = Query(readout, "_query");
+                    Assert.IsTrue(other.EntityManager.IsQueryValid(viewQuery));
+                    Assert.IsTrue(other.EntityManager.IsQueryValid(readQuery));
+                    if (cycle == 0)
+                    {
+                        views.Bind(_world);
+                        readout.Bind(_world);
+                        Assert.IsFalse(other.EntityManager.IsQueryValid(viewQuery));
+                        Assert.IsFalse(other.EntityManager.IsQueryValid(readQuery));
+                        viewQuery = Query(views, "_entityQuery");
+                        readQuery = Query(readout, "_query");
+                        Assert.IsTrue(_world.EntityManager.IsQueryValid(viewQuery));
+                        Assert.IsTrue(_world.EntityManager.IsQueryValid(readQuery));
+                    }
+                }
+                _screen.SetActive(false);
+                Object.Destroy(_screen);
+                yield return null;
+                Assert.IsTrue(_screen == null);
+                if (cycle == 0)
+                {
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(viewQuery));
+                    Assert.IsFalse(_world.EntityManager.IsQueryValid(readQuery));
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator CustomAwakeStillShowsDataAndTheSelectedBuffer()
+        {
+            _world = new World("Custom initialization");
+            var manager = _world.EntityManager;
+            var settings = manager.CreateEntity(typeof(TestSettingsData));
+            manager.SetComponentData(settings, new TestSettingsData { Coins = 5 });
+            manager.AddBuffer<TestBufferRow>(manager.CreateEntity()).Add(new TestBufferRow { Count = 2 });
+            var selected = manager.CreateEntity();
+            manager.AddBuffer<TestBufferRow>(selected).Add(new TestBufferRow { Count = 7 });
+            _screen = new GameObject("Custom views");
+            _screen.SetActive(false);
+            var view = _screen.AddComponent<CustomSettingsView>();
+            var rows = _screen.AddComponent<CustomBufferRows>();
+            view.Bind(_world);
+            rows.Bind(_world);
+            rows.Target = selected;
+            var entities = _screen.AddComponent<CustomEntityViews>();
+            var hud = _screen.AddComponent<CustomHudView>();
+            var player = manager.CreateEntity(typeof(TestHudData));
+            manager.SetComponentData(player, new TestHudData { Health = 13 });
+            entities.Bind(_world);
+            hud.Target = player;
+            hud.Bind(_world);
+            _screen.SetActive(true);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(13, hud.Shown.Health);
+            var entityQuery = Query(entities, "_entityQuery");
+            var hudQuery = Query(hud, "_query");
+            Assert.IsTrue(manager.IsQueryValid(entityQuery));
+            Assert.IsTrue(manager.IsQueryValid(hudQuery));
+            Assert.AreEqual(5, view.Shown.Coins);
+            Assert.AreEqual(selected, rows.Target);
+            Assert.AreEqual(1, rows.Items.Count);
+            Assert.AreEqual(7, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+            var dataQuery = Query(view, "_singletonQuery");
+            var rowsQuery = Query(rows, "_ownerQuery");
+            Assert.IsTrue(manager.IsQueryValid(dataQuery));
+            Assert.IsTrue(manager.IsQueryValid(rowsQuery));
+            Object.Destroy(_screen);
+            yield return null;
+            Assert.IsFalse(manager.IsQueryValid(entityQuery));
+            Assert.IsFalse(manager.IsQueryValid(hudQuery));
+            Assert.IsFalse(manager.IsQueryValid(dataQuery));
+            Assert.IsFalse(manager.IsQueryValid(rowsQuery));
+        }
+
+        static EntityQuery Query(object owner, string name)
+        {
+            for (var type = owner.GetType(); type != null; type = type.BaseType)
+            {
+                var field = type.GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (field != null)
+                    return (EntityQuery)field.GetValue(owner);
+            }
+            throw new System.MissingFieldException(name);
+        }
+
+        [UnityTest]
+        public IEnumerator RebindingInsideASignalEndsTheOldBatch()
+        {
+            using var destination = new World("Next screen");
+            var manager = destination.EntityManager;
+            var host = manager.CreateEntity(typeof(UiTimelineSlot), typeof(UiCommandInbox));
+            manager.AddBuffer<TimelineEvent<UiSignal>>(host);
+            yield return BuildScreen(panel =>
+            {
+                var change = new UiSignalReaction { Code = 9, Do = UiCommandAction.InvokeEvent };
+                change.OnSignal.AddListener(() => panel.Bind(destination));
+                panel.Signals.Add(change);
+                panel.Signals.Add(new UiSignalReaction { Code = 10, Do = UiCommandAction.SendToGame, GameCode = 53 });
+            }, root => { });
+            var signals = _world.EntityManager.AddBuffer<TimelineEvent<UiSignal>>(_host);
+            signals.Raise(9);
+            signals.Raise(10);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, manager.GetBuffer<UiCommandInbox>(host).Length);
+            manager.GetBuffer<TimelineEvent<UiSignal>>(host).Raise(10);
+            yield return null;
+            yield return null;
+            var inbox = manager.GetBuffer<UiCommandInbox>(host);
+            Assert.AreEqual(1, inbox.Length);
+            Assert.AreEqual(53, inbox[0].Code);
+        }
+
+        [UnityTest]
+        public IEnumerator DisablingDuringASignalEndsEvenAnImmediatelyRestartedBatch()
+        {
+            var calls = 0;
+            yield return BuildScreen(panel =>
+            {
+                var disable = new UiSignalReaction { Code = 9, Do = UiCommandAction.InvokeEvent };
+                disable.OnSignal.AddListener(() =>
+                {
+                    panel.enabled = false;
+                    panel.enabled = true;
+                });
+                panel.Signals.Add(disable);
+                var next = new UiSignalReaction { Code = 10, Do = UiCommandAction.InvokeEvent };
+                next.OnSignal.AddListener(() => calls++);
+                panel.Signals.Add(next);
+            }, root => { });
+            var signals = _world.EntityManager.AddBuffer<TimelineEvent<UiSignal>>(_host);
+            signals.Raise(9);
+            signals.Raise(10);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0, calls);
+            _world.EntityManager.GetBuffer<TimelineEvent<UiSignal>>(_host).Raise(10);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, calls);
+        }
+
+        [UnityTest]
+        public IEnumerator CachedScreenCommandsRespectHostEligibility()
+        {
+            yield return BuildScreen(panel => { }, root => { });
+            var manager = _world.EntityManager;
+            var scene = manager.CreateEntity(typeof(SubSceneReference));
+            var section = manager.CreateEntity(typeof(SceneEntityReference));
+            manager.SetComponentData(section, new SceneEntityReference { SceneEntity = scene });
+            manager.AddSharedComponent(_host, new SceneTag { SceneEntity = section });
+            var screen = new GameObject("Screen timelines");
+            screen.SetActive(false);
+            try
+            {
+                _panel.ScreenTimelines = screen.AddComponent<SubScene>();
+                manager.SetComponentData(scene, new SubSceneReference { SubScene = _panel.ScreenTimelines });
+                _panel.SendToGame(1, 0, 0);
+                Assert.AreEqual(1, Inbox().Count);
+                void Reject()
+                {
+                    LogAssert.Expect(LogType.Warning, "Tl UI Panel: no single Tl UI Timelines object is available for this screen.");
+                    _panel.SendToGame(2, 0, 0);
+                }
+                manager.SetEnabled(_host, false);
+                Reject();
+                Reject();
+                Assert.AreEqual(1, Inbox().Count);
+                manager.SetEnabled(_host, true);
+                _panel.SendToGame(3, 0, 0);
+                Assert.AreEqual(2, Inbox().Count);
+                manager.RemoveComponent<UiCommandInbox>(_host);
+                Reject();
+                manager.AddBuffer<UiCommandInbox>(_host);
+                _panel.SendToGame(4, 0, 0);
+                manager.RemoveComponent<SceneTag>(_host);
+                Reject();
+                Assert.AreEqual(1, Inbox().Count);
+            }
+            finally
+            {
+                Object.Destroy(screen);
+            }
+        }
+
+        [Test]
+        public void BufferTargetsRequireReselectionEvenWhenEntityHandlesMatch()
+        {
+            var first = new World("A");
+            World second = null;
+            try
+            {
+                second = new World("B");
+                var a = first.EntityManager.CreateEntity(typeof(TestBufferRow));
+                var b = second.EntityManager.CreateEntity(typeof(TestBufferRow));
+                first.EntityManager.GetBuffer<TestBufferRow>(a).Add(new TestBufferRow { Count = 4 });
+                second.EntityManager.GetBuffer<TestBufferRow>(b).Add(new TestBufferRow { Count = 7 });
+                _screen = new GameObject("Targeted rows");
+                var rows = _screen.AddComponent<TestBufferRows>();
+                rows.Bind(first);
+                rows.Target = a;
+                rows.RefreshRows();
+                Assert.AreEqual(a, rows.Target);
+                Assert.AreEqual(4, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+                rows.Bind(second);
+                Assert.AreEqual(Entity.Null, rows.Target);
+                Assert.AreEqual(0, rows.Items.Count);
+                rows.RefreshRows();
+                Assert.AreEqual(0, rows.Items.Count);
+
+                rows.Bind(first);
+                rows.Target = b;
+                Assert.AreEqual(b, rows.Target);
+                rows.Bind(second);
+                Assert.AreEqual(Entity.Null, rows.Target);
+                rows.RefreshRows();
+                Assert.AreEqual(0, rows.Items.Count);
+                rows.Target = b;
+                rows.RefreshRows();
+                Assert.AreEqual(7, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+                using var third = new World("Automatic");
+                using (new World.ActiveWorldScope(first))
+                {
+                    second.Dispose();
+                    rows.RefreshRows();
+                    Assert.AreEqual(0, rows.Items.Count);
+                    var cleared = rows.CountVersion;
+                    rows.RefreshRows();
+                    Assert.AreEqual(cleared, rows.CountVersion);
+                    Assert.AreSame(first, rows.BoundWorld);
+                    rows.RefreshRows();
+                    Assert.AreEqual(0, rows.Items.Count);
+                    rows.Target = Entity.Null;
+                    rows.RefreshRows();
+                    Assert.AreEqual(1, rows.Items.Count);
+                    var owner = third.EntityManager.CreateEntity(typeof(TestBufferRow));
+                    third.EntityManager.GetBuffer<TestBufferRow>(owner).Add(new TestBufferRow { Count = 8 });
+                }
+                using var recovery = new World.ActiveWorldScope(third);
+                first.Dispose();
+                rows.RefreshRows();
+                Assert.AreEqual(8, ((TlUiValue<TestBufferRow>)rows.Items[0]).Value.Count);
+            }
+            finally
+            {
+                if (first.IsCreated)
+                    first.Dispose();
+                if (second != null && second.IsCreated)
+                    second.Dispose();
             }
         }
 

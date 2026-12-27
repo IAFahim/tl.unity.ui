@@ -97,6 +97,33 @@ namespace TlUiPackage.EditorTests
         }
 
         [Test]
+        public void InactiveScreenCanSendACommandBeforeActivation()
+        {
+            using var world = new World("Editor screen");
+            var manager = world.EntityManager;
+            var host = manager.CreateEntity();
+            manager.AddBuffer<UiTimelineSlot>(host);
+            manager.AddBuffer<UiCommandInbox>(host);
+            var screen = new GameObject("Inactive screen");
+            try
+            {
+                screen.SetActive(false);
+                var panel = screen.AddComponent<TlUiPanel>();
+                panel.Bind(world);
+                panel.SendToGame(42, 0, 0);
+                Assert.AreEqual(42, manager.GetBuffer<UiCommandInbox>(host)[0].Code);
+                var queries = typeof(TlUiPanel).GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Where(field => field.FieldType == typeof(EntityQuery))
+                    .Select(field => (EntityQuery)field.GetValue(panel)).ToArray();
+                CollectionAssert.AreEqual(new EntityQuery[5], queries);
+            }
+            finally
+            {
+                Object.DestroyImmediate(screen);
+            }
+        }
+
+        [Test]
         public void EveryUiBlockIsInTheTimelinePlusMenuAndAddsATlTrackOfThatBlock()
         {
             var wanted = TlMenuStubFiles.Wanted();

@@ -24,10 +24,10 @@ Target, Class, Template and Text are one-byte structs, so a host's editor can dr
 
 ## Build and test on .NET
 
-The folder is also a .NET project that compiles as C# 9 against Tl.Core alone, with the plain Tl host for tests:
+The .NET project compiles the same C# 9 files Unity imports. It references [Tl.Core](https://github.com/IAFahim/tl/tree/main/src/Tl.Core) and uses [Tl.Gen.CSharp](https://github.com/IAFahim/tl/tree/main/src/Tl.Gen.CSharp) as its analyzer, both from the tl commit in the `external/tl-kinds` submodule. Clone with `--recurse-submodules`, then run the plain host tests from the tl.unity.ui repository root.
 
 ```bash
 dotnet test com.tl.ui/Tests~/Tl.Ui.Tests -c Release
 ```
 
-The tests play one timeline with every clip and check each column bit and channel value per tick against a scalar reference, the conflict rules, that Signal and Focus fire once, and that a second play allocates 0 B. The tl submodule (`external/tl-kinds`) must be initialised.
+The tests play one timeline with every clip and check each column bit and channel value per tick against a scalar reference, the conflict rules, that Signal and Focus fire once, and that a second play allocates 0 B.

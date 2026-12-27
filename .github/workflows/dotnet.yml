@@ -42,7 +42,7 @@ jobs:
       - name: No comments in package code
         run: |
           set -euo pipefail
-          if grep -rnE '^\s*//|/\*' --include='*.cs' com.tl.ui com.tl.unity.ui | grep -v '://'; then
+          if git grep -nE '^\s*//|/\*' -- 'com.tl.ui/*.cs' 'com.tl.unity.ui/*.cs' | grep -v '://'; then
             echo "Code comments found; AGENTS.md says no code comments." >&2
             exit 1
           fi

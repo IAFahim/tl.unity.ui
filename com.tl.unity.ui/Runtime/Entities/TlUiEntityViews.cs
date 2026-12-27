@@ -45,6 +45,8 @@ namespace TlUi
         int[] _releasedSlots = new int[16];
         World _boundWorld;
         EntityQuery _entityQuery;
+        [System.NonSerialized] bool _hasQuery;
+        [System.NonSerialized] bool _awake;
         bool _warnedAboutTargets;
 
         public World BoundWorld => _boundWorld;
@@ -53,9 +55,34 @@ namespace TlUi
 
         public void Bind(World world)
         {
-            _boundWorld = world;
-            _entityQuery = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>(), ComponentType.ReadOnly<LocalToWorld>());
+            if (_boundWorld != world)
+            {
+                DisposeQuery();
+                _boundWorld = world;
+            }
+            EnsureQuery();
         }
+
+        bool EnsureQuery()
+        {
+            if (_hasQuery)
+                return true;
+            if (!_awake || _boundWorld == null || !_boundWorld.IsCreated)
+                return false;
+            _entityQuery = _boundWorld.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<T>(), ComponentType.ReadOnly<LocalToWorld>());
+            _hasQuery = true;
+            return true;
+        }
+
+        void DisposeQuery()
+        {
+            if (_hasQuery && _boundWorld != null && _boundWorld.IsCreated)
+                _entityQuery.Dispose();
+            _entityQuery = default;
+            _hasQuery = false;
+        }
+
+        protected virtual void OnDestroy() => DisposeQuery();
 
         public VisualElement ViewOf(Entity entity) => _slots.TryGetSlot(KeyOf(entity), out var slot) && _views[slot].Shown ? _views[slot].Element : null;
 
@@ -64,12 +91,12 @@ namespace TlUi
         bool BoundWorldIsUsable()
         {
             if (_boundWorld != null && _boundWorld.IsCreated)
-                return true;
+                return EnsureQuery();
             var defaultWorld = World.DefaultGameObjectInjectionWorld;
             if (defaultWorld == null || !defaultWorld.IsCreated)
                 return false;
             Bind(defaultWorld);
-            return true;
+            return _hasQuery;
         }
 
         View ViewIn(int slot, VisualElement container)
@@ -130,13 +157,23 @@ namespace TlUi
             view.Element.style.translate = new Translate(new Length(panelPosition.x), new Length(panelPosition.y));
         }
 
-        protected virtual void Awake()
+        protected virtual void Awake() => Initialize();
+
+        void Initialize()
         {
             PropertyBag.Register(new TlUiValuePropertyBag<T>());
+            _awake = true;
+            EnsureQuery();
         }
 
         protected virtual void Update()
         {
+            if (!_awake)
+            {
+                if (!didAwake || !gameObject.activeInHierarchy)
+                    return;
+                Initialize();
+            }
             if (Panel == null || ViewTemplate == null || !BoundWorldIsUsable())
                 return;
             var container = Panel.FirstElementOf(ContainerId);
