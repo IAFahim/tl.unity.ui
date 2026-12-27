@@ -32,7 +32,8 @@ namespace TlUi
         World _explicitWorld;
         World _boundWorld;
         EntityQuery _query;
-        bool _hasQuery;
+        [System.NonSerialized] bool _hasQuery;
+        [System.NonSerialized] bool _awake;
         TlUiPanel _sourcePanel;
         VisualElement _container;
         bool _anythingShown;
@@ -86,11 +87,9 @@ namespace TlUi
         {
             if (_boundWorld == world)
                 return;
+            DisposeQuery();
             if (_boundWorld != null)
-            {
-                DisposeQuery();
                 Target = Entity.Null;
-            }
             _boundWorld = world;
             _anythingShown = false;
         }
@@ -99,7 +98,7 @@ namespace TlUi
         {
             if (_hasQuery)
                 return true;
-            if (_boundWorld == null || !_boundWorld.IsCreated || !gameObject.activeInHierarchy)
+            if (!_awake || _boundWorld == null || !_boundWorld.IsCreated)
                 return false;
             _query = _boundWorld.EntityManager.CreateEntityQuery(ShownFrom);
             _hasQuery = true;
@@ -108,7 +107,7 @@ namespace TlUi
 
         void DisposeQuery()
         {
-            if (_hasQuery && _boundWorld.IsCreated)
+            if (_hasQuery && _boundWorld != null && _boundWorld.IsCreated)
                 _query.Dispose();
             _query = default;
             _hasQuery = false;
@@ -127,9 +126,12 @@ namespace TlUi
             return found[0];
         }
 
-        protected virtual void Awake()
+        protected virtual void Awake() => Initialize();
+
+        void Initialize()
         {
             PropertyBag.Register(new TlUiEntityValuePropertyBag<TShown>());
+            _awake = true;
             EnsureQuery();
         }
 
@@ -137,6 +139,12 @@ namespace TlUi
 
         protected virtual void Update()
         {
+            if (!_awake)
+            {
+                if (!didAwake || !gameObject.activeInHierarchy)
+                    return;
+                Initialize();
+            }
             AttachToContainer();
             var panelWorld = Panel != null ? Panel.BoundWorld : _sourcePanel != null ? _sourcePanel.BoundWorld : null;
             ChangeWorld(_explicitWorld ?? panelWorld ?? World.DefaultGameObjectInjectionWorld);

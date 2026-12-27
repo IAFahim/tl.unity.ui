@@ -33,6 +33,20 @@ namespace TlUiPackage.Tests
     {
     }
 
+    public sealed class CustomEntityViews : TlUiEntityViews<TestHudData>
+    {
+        protected override void Awake()
+        {
+        }
+    }
+
+    public sealed class CustomHudView : TlUiEntityData<TestHudData>
+    {
+        protected override void Awake()
+        {
+        }
+    }
+
     public sealed class CustomSettingsView : TlUiData<TestSettingsData>
     {
         protected override void Awake()

@@ -16,6 +16,17 @@ using UnityEngine.UIElements;
 
 namespace TlUiPackage.Tests
 {
+    public sealed class BindThenHide : MonoBehaviour
+    {
+        void Awake()
+        {
+            var world = World.DefaultGameObjectInjectionWorld;
+            GetComponent<TestEntityViews>().Bind(world);
+            GetComponent<TestHudView>().Bind(world);
+            gameObject.SetActive(false);
+        }
+    }
+
     public class TlUiPanelCoverageTests
     {
         World _world;
@@ -642,6 +653,40 @@ namespace TlUiPackage.Tests
         }
 
         [UnityTest]
+        public IEnumerator EntityViewsHiddenBeforeAwakeLeaveNoQuery() => HideBeforeAwake(true);
+
+        [UnityTest]
+        public IEnumerator EntityReadoutsHiddenBeforeAwakeLeaveNoQuery() => HideBeforeAwake(false);
+
+        IEnumerator HideBeforeAwake(bool checkViews)
+        {
+            var world = World.DefaultGameObjectInjectionWorld;
+            Assert.IsNotNull(world);
+            var holder = new GameObject("Holder");
+            holder.SetActive(false);
+            var template = new GameObject("Template");
+            template.transform.SetParent(holder.transform);
+            template.AddComponent<BindThenHide>();
+            template.AddComponent<TestEntityViews>();
+            template.AddComponent<TestHudView>();
+            _screen = Object.Instantiate(template);
+            Object.Destroy(holder);
+            var views = _screen.GetComponent<TestEntityViews>();
+            var readout = _screen.GetComponent<TestHudView>();
+            Assert.IsFalse(_screen.activeSelf);
+            Assert.IsFalse(views.didAwake);
+            Assert.IsFalse(readout.didAwake);
+            Assert.AreSame(world, views.BoundWorld);
+            Assert.AreSame(world, readout.BoundWorld);
+            var query = checkViews ? Query(views, "_entityQuery") : Query(readout, "_query");
+            Object.Destroy(_screen);
+            yield return null;
+            Assert.IsTrue(_screen == null);
+            Assert.IsTrue(world.IsCreated);
+            Assert.IsFalse(world.EntityManager.IsQueryValid(query));
+        }
+
+        [UnityTest]
         public IEnumerator CancelledEntityViewsAndReadoutsLeaveNoQueries()
         {
             _world = new World("Persistent UI");
@@ -702,6 +747,8 @@ namespace TlUiPackage.Tests
                 Assert.AreEqual(target, readout.Target);
                 using (var other = new World("Replacement UI"))
                 {
+                    if (cycle == 1)
+                        _screen.SetActive(false);
                     views.Bind(other);
                     readout.Bind(other);
                     Assert.IsFalse(_world.EntityManager.IsQueryValid(viewQuery));
@@ -752,9 +799,21 @@ namespace TlUiPackage.Tests
             view.Bind(_world);
             rows.Bind(_world);
             rows.Target = selected;
+            var entities = _screen.AddComponent<CustomEntityViews>();
+            var hud = _screen.AddComponent<CustomHudView>();
+            var player = manager.CreateEntity(typeof(TestHudData));
+            manager.SetComponentData(player, new TestHudData { Health = 13 });
+            entities.Bind(_world);
+            hud.Target = player;
+            hud.Bind(_world);
             _screen.SetActive(true);
             yield return null;
             yield return null;
+            Assert.AreEqual(13, hud.Shown.Health);
+            var entityQuery = Query(entities, "_entityQuery");
+            var hudQuery = Query(hud, "_query");
+            Assert.IsTrue(manager.IsQueryValid(entityQuery));
+            Assert.IsTrue(manager.IsQueryValid(hudQuery));
             Assert.AreEqual(5, view.Shown.Coins);
             Assert.AreEqual(selected, rows.Target);
             Assert.AreEqual(1, rows.Items.Count);
@@ -765,6 +824,8 @@ namespace TlUiPackage.Tests
             Assert.IsTrue(manager.IsQueryValid(rowsQuery));
             Object.Destroy(_screen);
             yield return null;
+            Assert.IsFalse(manager.IsQueryValid(entityQuery));
+            Assert.IsFalse(manager.IsQueryValid(hudQuery));
             Assert.IsFalse(manager.IsQueryValid(dataQuery));
             Assert.IsFalse(manager.IsQueryValid(rowsQuery));
         }
