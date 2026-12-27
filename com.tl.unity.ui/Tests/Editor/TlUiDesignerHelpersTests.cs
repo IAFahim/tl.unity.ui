@@ -211,13 +211,23 @@ namespace TlUiPackage.EditorTests
                 Do = UiCommandAction.RestartTimeline,
                 TimelineSlot = 1
             });
+            var roots = new[] { firstHost.gameObject, first.Screen, secondHost.gameObject, second.Screen };
+            var names = new[] { first.Timeline.name, second.Timeline.name, exportedJump.name };
+            var bindingError = Assert.Throws<System.InvalidOperationException>(() => TlUiScreens.ScreenJson(roots, names));
+            StringAssert.Contains("First Screen", bindingError.Message);
+            StringAssert.Contains("Jump", bindingError.Message);
+            StringAssert.Contains("outside the exported Tl project", bindingError.Message);
+
+            Assert.IsEmpty(AssetDatabase.RenameAsset(AssetDatabase.GetAssetPath(exportedJump), "Exported Jump"));
+            Assert.AreEqual("Exported Jump", exportedJump.name);
             var directory = Path.Combine(Path.GetTempPath(), "tl-ui-same-name-" + System.Guid.NewGuid().ToString("N"));
             try
             {
                 var error = Assert.Throws<System.InvalidOperationException>(() =>
-                    TlSceneExport.Export(new[] { firstHost.gameObject, first.Screen, secondHost.gameObject, second.Screen }, directory));
+                    TlSceneExport.Export(roots, directory));
                 StringAssert.Contains("First Screen", error.Message);
                 StringAssert.Contains("Jump", error.Message);
+                StringAssert.Contains("outside the exported Tl project", error.Message);
                 Assert.IsFalse(Directory.Exists(directory));
             }
             finally

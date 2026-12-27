@@ -16,6 +16,8 @@ using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.Timeline;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Tl.Unity.UI.Editor.Tests")]
+
 namespace TlUi.Editor
 {
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
