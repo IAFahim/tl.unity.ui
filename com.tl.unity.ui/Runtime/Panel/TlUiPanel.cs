@@ -355,7 +355,8 @@ namespace TlUi
             }
             if (!_stateOf.TryGetValue(element, out var state))
             {
-                state = View.CaptureAuthoredState(element);
+                state = new UiElementState(element);
+                View.CaptureAuthoredState(state);
                 _stateOf.Add(element, state);
                 _elements.Add(state);
                 if (element.HasBinding("style.display") || element.HasBinding("enabledSelf"))
@@ -1137,7 +1138,7 @@ namespace TlUi
             {
                 if ((state.Ids & touchedIds) == 0)
                     continue;
-                var look = UiView.ChannelLookOf(state, latest);
+                var look = UiView.ChannelLookOf(state.Ids, latest);
                 if (_applyEverything || !look.Equals(state.ShownChannels))
                     View.ApplyChannelLook(state, look);
             }

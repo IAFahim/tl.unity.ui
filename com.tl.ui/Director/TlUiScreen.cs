@@ -20,7 +20,7 @@ namespace TlUi
         public List<string> TextSlots = new List<string>();
         public UnityEvent<int> OnSignal = new UnityEvent<int>();
 
-        readonly List<UiElementState> elements = new List<UiElementState>();
+        readonly List<ScreenElement> elements = new List<ScreenElement>();
         readonly Dictionary<string, string[]> prefixes = new Dictionary<string, string[]>();
         readonly List<byte> signals = new List<byte>();
         readonly List<byte> focus = new List<byte>();
@@ -83,7 +83,8 @@ namespace TlUi
                         ids |= UiIds.BitOf((byte)id);
                 if (ids != 0)
                 {
-                    var state = View.CaptureInlineState(child);
+                    var state = new ScreenElement(child);
+                    View.CaptureAuthoredState(state);
                     state.Ids = ids;
                     elements.Add(state);
                 }
@@ -164,7 +165,7 @@ namespace TlUi
                 var look = UiRules.LookOf(switches, state.Ids);
                 if (!look.Equals(state.ShownLook))
                     view.ApplyLook(state, look);
-                var values = UiView.ChannelLookOf(state, channels);
+                var values = UiView.ChannelLookOf(state.Ids, channels);
                 if (!values.Equals(state.ShownChannels))
                     view.ApplyChannelLook(state, values);
             }

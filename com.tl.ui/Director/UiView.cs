@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 
 namespace TlUi
 {
-    public readonly struct UiView
+    internal readonly struct UiView
     {
         readonly List<string> ClassSlots;
         readonly List<string> TextSlots;
@@ -24,39 +24,18 @@ namespace TlUi
             warn = warning;
         }
 
-        public UiElementState CaptureAuthoredState(VisualElement element)
+        public void CaptureAuthoredState(IUiSurface state)
         {
-            var state = new UiElementState(element)
-            {
-                AuthoredEnabled = element.enabledSelf,
-                AuthoredText = element is TextElement text ? text.text : null,
-                AuthoredValue = element is INotifyValueChanged<float> valued ? valued.value : element is INotifyValueChanged<int> whole ? whole.value : 0f,
-            };
+            var element = state.Element;
+            state.AuthoredEnabled = element.enabledSelf;
+            state.AuthoredText = element is TextElement text ? text.text : null;
+            state.AuthoredValue = element is INotifyValueChanged<float> valued ? valued.value : element is INotifyValueChanged<int> whole ? whole.value : 0f;
             for (var slot = 0; slot < ClassSlots.Count && slot < UiIds.SlotCount; slot++)
                 if (!string.IsNullOrEmpty(ClassSlots[slot]) && element.ClassListContains(ClassSlots[slot]))
                     state.AuthoredClasses |= (byte)(1 << slot);
-            return state;
         }
 
-        public UiElementState CaptureInlineState(VisualElement element)
-        {
-            var state = CaptureAuthoredState(element);
-            var style = element.style;
-            state.Inline = new UiElementState.InlineStyles
-            {
-                Display = style.display,
-                Visibility = style.visibility,
-                Opacity = style.opacity,
-                Translate = style.translate,
-                Scale = style.scale,
-                Rotate = style.rotate,
-                Width = style.width,
-                Height = style.height
-            };
-            return state;
-        }
-
-        public void RestoreAuthoredState(UiElementState state)
+        public void RestoreAuthoredState(IUiSurface state)
         {
             ApplyLook(state, default);
             ApplyChannelLook(state, default);
@@ -73,7 +52,7 @@ namespace TlUi
             return prefixes[length] ??= text.Substring(0, length);
         }
 
-        string ShownText(UiElementState state, in UiChannelLook look)
+        string ShownText(IUiSurface state, in UiChannelLook look)
         {
             var slot = look.TextSlot;
             var text = look.HasText && slot >= 0 && slot < TextSlots.Count ? TextSlots[slot] : state.AuthoredText;
@@ -82,7 +61,7 @@ namespace TlUi
             return PrefixOf(text, UiRules.RevealedLength(text.Length, look.Reveal));
         }
 
-        void ShowOrHideAttachedTemplate(UiElementState state, int slot, bool attached)
+        void ShowOrHideAttachedTemplate(IUiSurface state, int slot, bool attached)
         {
             var instance = state.Attached[slot];
             if (attached && instance == null && TemplateSlots[slot] != null)
@@ -97,7 +76,7 @@ namespace TlUi
             instance.style.display = attached ? new StyleEnum<DisplayStyle>(DisplayStyle.Flex) : new StyleEnum<DisplayStyle>(DisplayStyle.None);
         }
 
-        public void ApplyLook(UiElementState state, in UiLook look)
+        public void ApplyLook(IUiSurface state, in UiLook look)
         {
             var element = state.Element;
             element.style.display = look.Display == UiDisplay.Hidden ? new StyleEnum<DisplayStyle>(DisplayStyle.None)
@@ -113,7 +92,7 @@ namespace TlUi
             state.ShownLook = look;
         }
 
-        public void ApplyChannelLook(UiElementState state, in UiChannelLook look)
+        public void ApplyChannelLook(IUiSurface state, in UiChannelLook look)
         {
             var element = state.Element;
             var shown = state.ShownChannels;
@@ -146,7 +125,7 @@ namespace TlUi
             state.ShownChannels = look;
         }
 
-        public static UiChannelLook ChannelLookOf(UiElementState state, in UiChannels channels)
+        public static UiChannelLook ChannelLookOf(ulong ids, in UiChannels channels)
         {
             var look = default(UiChannelLook);
             for (var slot = 0; slot < UiChannelValues.Count; slot++)
@@ -154,7 +133,7 @@ namespace TlUi
                 if ((channels.Live & (1 << slot)) == 0)
                     continue;
                 var key = channels.Keys.Get(slot);
-                if ((state.Ids & UiIds.BitOf(UiChannelKey.TargetOf(key))) != 0)
+                if ((ids & UiIds.BitOf(UiChannelKey.TargetOf(key))) != 0)
                     look.Set(UiChannelKey.PropertyOf(key), channels.Values.Get(slot));
             }
             return look;
