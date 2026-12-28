@@ -1,0 +1,15 @@
+{
+  "name": "Tl.Ui.Director.Editor",
+  "references": [
+    "Tl.Core",
+    "Tl.Ui",
+    "Tl.Unity",
+    "Tl.Unity.Tracks",
+    "Unity.Timeline",
+    "Unity.Timeline.Editor",
+    "Tl.Ui.Director"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

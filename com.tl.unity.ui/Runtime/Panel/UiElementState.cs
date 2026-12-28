@@ -1,59 +1,13 @@
-using System;
+using System.Runtime.CompilerServices;
 using Tl.Ui;
+using TlUi;
 using UnityEngine.UIElements;
+
+[assembly: TypeForwardedTo(typeof(UiChannelLook))]
 
 namespace TlUi
 {
-    public struct UiChannelLook : IEquatable<UiChannelLook>
-    {
-        public ushort Present;
-        public float Opacity;
-        public float TranslateX;
-        public float TranslateY;
-        public float Scale;
-        public float Rotate;
-        public float Width;
-        public float Height;
-        public float Reveal;
-        public float Value;
-        public int TextSlot;
-
-        public bool Has(UiProperty property) => (Present & (1 << (int)property)) != 0;
-
-        public bool HasText => (Present & (1 << UiChannelKey.TextProperty)) != 0;
-
-        public void Set(byte propertyOfTheKey, float value)
-        {
-            Present |= (ushort)(1 << propertyOfTheKey);
-            if (propertyOfTheKey == UiChannelKey.TextProperty)
-            {
-                TextSlot = (int)value;
-                return;
-            }
-            switch ((UiProperty)propertyOfTheKey)
-            {
-                case UiProperty.Opacity: Opacity = value; break;
-                case UiProperty.MoveX: TranslateX = value; break;
-                case UiProperty.MoveY: TranslateY = value; break;
-                case UiProperty.Scale: Scale = value; break;
-                case UiProperty.Rotate: Rotate = value; break;
-                case UiProperty.WidthPercent: Width = value; break;
-                case UiProperty.HeightPercent: Height = value; break;
-                case UiProperty.Reveal: Reveal = value; break;
-                case UiProperty.Value: Value = value; break;
-            }
-        }
-
-        public bool Equals(UiChannelLook other) => Present == other.Present && Opacity == other.Opacity && TranslateX == other.TranslateX
-            && TranslateY == other.TranslateY && Scale == other.Scale && Rotate == other.Rotate && Width == other.Width && Height == other.Height
-            && Reveal == other.Reveal && Value == other.Value && TextSlot == other.TextSlot;
-
-        public override bool Equals(object obj) => obj is UiChannelLook other && Equals(other);
-
-        public override int GetHashCode() => Present ^ TextSlot << 16 ^ Opacity.GetHashCode() ^ Value.GetHashCode();
-    }
-
-    public sealed class UiElementState
+    public sealed class UiElementState : IUiSurface
     {
         public UiElementState(VisualElement element)
         {
@@ -69,5 +23,15 @@ namespace TlUi
         public byte AuthoredClasses;
         public UiLook ShownLook;
         public UiChannelLook ShownChannels;
+
+        VisualElement IUiSurface.Element => Element;
+        TemplateContainer[] IUiSurface.Attached => Attached;
+        bool IUiSurface.AuthoredEnabled { get => AuthoredEnabled; set => AuthoredEnabled = value; }
+        string IUiSurface.AuthoredText { get => AuthoredText; set => AuthoredText = value; }
+        float IUiSurface.AuthoredValue { get => AuthoredValue; set => AuthoredValue = value; }
+        byte IUiSurface.AuthoredClasses { get => AuthoredClasses; set => AuthoredClasses = value; }
+        UiLook IUiSurface.ShownLook { get => ShownLook; set => ShownLook = value; }
+        UiChannelLook IUiSurface.ShownChannels { get => ShownChannels; set => ShownChannels = value; }
+        InlineStyles IUiSurface.Inline => null;
     }
 }

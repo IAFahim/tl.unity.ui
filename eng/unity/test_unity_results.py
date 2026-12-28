@@ -12,13 +12,16 @@ from pathlib import Path
 ENG_DIR = Path(__file__).resolve().parent
 REPO_ROOT = ENG_DIR.parents[1]
 RUNNER = ENG_DIR / "test-com-tl-unity.sh"
-PACKS_DIR = REPO_ROOT / "external/tl-kinds/packs"
 sys.path.insert(0, str(ENG_DIR))
-from check_unity_results import GRAPHICS_REASON, GRAPHICS_TEST, RECORD_CORE_TEST, check
+from check_unity_results import (
+    GRAPHICS_REASON, GRAPHICS_TEST, HIERARCHY_REASON, HIERARCHY_TEST, RECORD_CORE_TEST,
+    SCRATCH_REASON, SCRATCH_TEST, STUDIO_REASON, STUDIO_TEST, check,
+)
 
 
-def _pack_stems():
-    return [assembly.stem for assembly in sorted(PACKS_DIR.glob("*/Tests/*.asmdef"))]
+PACK_TESTS = ("Tl.Pack.Inventory.Tests", "Tl.Pack.Stats.Tests", "Tl.Pack.Motion.Tests", "TlPacks.Motion.Tests")
+DIRECTOR_PLAY = ("TlUi.Tests.TlUiDirectorTests.Play", "Passed", None)
+DIRECTOR_EDIT = ("TlUi.Tests.TlUiScreenBindingTests.Bind", "Passed", None)
 
 
 def _make_report(cases, root_result=None, messages=()):
@@ -71,13 +74,14 @@ def _core_edit_cases(include_record=True, include_ui=True, packs="0", skip_graph
         cases.append(("Tl.Pack.Stats.Tests.StatsPackTests.Run", "Passed", None))
         cases.append(("Tl.Pack.Inventory.Tests.InventoryPackTests.Run", "Passed", None))
     if include_ui:
+        cases.append(DIRECTOR_EDIT)
         cases.append(("TlUiPackage.EditorTests.TlUiDesignerFlowTests.Run", "Passed", None))
         cases.append(("TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJsonKeepsBindings", "Passed", None))
     return cases
 
 
 def _pack_edit_cases():
-    cases = [(f"{stem}.PackTests.Run", "Passed", None) for stem in _pack_stems()]
+    cases = [(f"{stem}.PackTests.Run", "Passed", None) for stem in PACK_TESTS]
     cases.append(("TlPacks.Tests.PackAdapterTests.Run", "Passed", None))
     return cases
 
@@ -125,6 +129,10 @@ if "-createProject" in args:
         Path(log_path).write_text("created\\n", encoding="utf-8")
     sys.exit(0)
 
+if "-quit" in args and execute_method != "TlProbeUrpSetup.Ensure":
+    Path(log_path).write_text("imported\\n", encoding="utf-8")
+    sys.exit(0)
+
 if execute_method == "TlProbeUrpSetup.Ensure":
     project = Path(arg_value("-projectPath"))
     urp_dir = project / "Assets/TlProbeUrp"
@@ -169,7 +177,7 @@ def build_cases():
                 ({GRAPHICS_TEST!r}, "Passed", None),
             ]
         if "Tl.Unity.Packs.Tests" in assemblies.split(";"):
-            cases = [(f"{{stem}}.Suite.Run", "Passed", None) for stem in {_pack_stems()!r}]
+            cases = [(f"{{stem}}.Suite.Run", "Passed", None) for stem in {PACK_TESTS!r}]
             if fault != "missing_tl_packs":
                 cases.append(("TlPacks.Tests.PackAdapterTests.Run", "Passed", None))
             return cases
@@ -189,19 +197,22 @@ def build_cases():
         if "com.tl.pack.inventory" in deps and "Tl.Pack.Inventory.Tests" not in excluded:
             cases.append(("Tl.Pack.Inventory.Tests.Suite.Run", "Passed", None))
         if "com.tl.pack.motion" in deps:
-            for stem in {_pack_stems()!r}:
+            for stem in {PACK_TESTS!r}:
                 if stem not in ("Tl.Pack.Stats.Tests", "Tl.Pack.Inventory.Tests"):
                     cases.append((f"{{stem}}.Suite.Run", "Passed", None))
             cases.append(("TlPacks.Tests.PackAdapterTests.Run", "Passed", None))
         if "com.tl.unity.ui" in deps and fault != "missing_ui_editor":
+            cases.append({DIRECTOR_EDIT!r})
             cases.append(("TlUiPackage.EditorTests.TlUiDesignerFlowTests.Run", "Passed", None))
             cases.append(("TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJsonKeepsBindings", "Passed", None))
+        if "com.iafahim.studio.editor" in deps:
+            cases.append(({STUDIO_TEST!r}, "Passed", None))
         if fault == "unexpected_skip":
             cases.append(("Tl.Unity.Tests.Core.Unexpected", "Skipped", "unexpected"))
         return cases
     if mode == "PlayMode":
         if "Tl.Unity.UI.Tests" in assemblies and not assemblies.startswith("!"):
-            cases = [("TlUiPackage.Tests.Panel.Show", "Passed", None)]
+            cases = [{DIRECTOR_PLAY!r}, ("TlUiPackage.Tests.Panel.Show", "Passed", None)]
             project = Path(arg_value("-projectPath"))
             manifest = json.loads((project / "Packages/manifest.json").read_text(encoding="utf-8"))
             if "com.tl.pack.stats" in manifest["dependencies"]:
@@ -293,8 +304,8 @@ class CheckUnityResultsTests(unittest.TestCase):
         check(_make_report([(RECORD_CORE_TEST, "Passed", None), (GRAPHICS_TEST, "Passed", None)]), "EditMode", False, "0", scope="graphics", graphics=True)
         check(_make_report(_pack_edit_cases()), "EditMode", False, "1", scope="packs", graphics=False)
         check(_make_report([("Tl.Unity.Library.Tests.Core.Run", "Passed", None), ("KindGame.ControlTests.Run", "Passed", None)]), "PlayMode", False, "ui", scope="core", graphics=False)
-        check(_make_report([("TlUiPackage.Tests.Panel.Show", "Passed", None)]), "PlayMode", True, "0", scope="ui", graphics=False)
-        check(_make_report([("TlUiPackage.Tests.Panel.Show", "Passed", None), ("TlUiPackage.Tests.Packs.Views.Bag", "Passed", None)]), "PlayMode", True, "ui", scope="ui", graphics=False)
+        check(_make_report([DIRECTOR_PLAY, ("TlUiPackage.Tests.Panel.Show", "Passed", None)]), "PlayMode", True, "0", scope="ui", graphics=False)
+        check(_make_report([DIRECTOR_PLAY, ("TlUiPackage.Tests.Panel.Show", "Passed", None), ("TlUiPackage.Tests.Packs.Views.Bag", "Passed", None)]), "PlayMode", True, "ui", scope="ui", graphics=False)
 
     def test_rejects_kind_limit_in_xml_and_log(self):
         report = _make_report(_core_edit_cases(), messages=("This project has more kinds than Tl allows",))
@@ -308,6 +319,22 @@ class CheckUnityResultsTests(unittest.TestCase):
         cases.append(("Tl.Unity.Tracks.Tests.TlTimelineTests.Skip", "Skipped", "This project has more kinds than Tl allows"))
         with self.assertRaisesRegex(ValueError, "64-kind"):
             check(_make_report(cases), "EditMode", True, "0")
+
+    def test_exact_host_gaps_are_reported_and_never_counted_as_passes(self):
+        for name, reason in ((HIERARCHY_TEST, HIERARCHY_REASON), (SCRATCH_TEST, SCRATCH_REASON), (STUDIO_TEST, STUDIO_REASON)):
+            cases = _core_edit_cases(include_record=False) + [(name, "Skipped", reason)]
+            self.assertEqual({name: reason}, check(_make_report(cases), "EditMode", True, "0", scope="core", mixed_host=True))
+            for bad in [(name + "Extra", reason), (name, reason + " extra"), (name, "")]:
+                with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
+                    check(_make_report(_core_edit_cases(include_record=False) + [(bad[0], "Skipped", bad[1])]), "EditMode", True, "0", scope="core", mixed_host=True)
+            for mode, scope, mixed in [("EditMode", "core", False), ("EditMode", "packs", True), ("PlayMode", "ui", True)]:
+                with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
+                    check(_make_report(cases), mode, True, "0", scope=scope, mixed_host=mixed)
+        for extra in [[], [(STUDIO_TEST, "Skipped", STUDIO_REASON)], [(STUDIO_TEST, "Failed", None)]]:
+            with self.assertRaises(ValueError):
+                check(_make_report(_core_edit_cases() + extra), "EditMode", True, "0", mixed_host=True, studio=True)
+        cases = _core_edit_cases(skip_graphics=True) + [(STUDIO_TEST, "Passed", None), (HIERARCHY_TEST, "Skipped", HIERARCHY_REASON), (SCRATCH_TEST, "Skipped", SCRATCH_REASON)]
+        self.assertEqual(3, len(check(_make_report(cases), "EditMode", True, "0", mixed_host=True, studio=True)))
 
     def test_rejects_disallowed_skips_and_graphics_skip_when_enabled(self):
         with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
@@ -323,9 +350,9 @@ class CheckUnityResultsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
             check(_make_report(wrong_name), "EditMode", True, "0", scope="all", graphics=False)
         with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
-            check(_make_report(_pack_edit_cases() + [("Tl.Pack.Clock.Tests.Extra", "Skipped", "ignored")]), "EditMode", False, "1", scope="packs")
+            check(_make_report(_pack_edit_cases() + [("Tl.Pack.Motion.Tests.Extra", "Skipped", "ignored")]), "EditMode", False, "1", scope="packs")
         with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
-            check(_make_report([("TlUiPackage.Tests.Panel.Show", "Passed", None), ("TlUiPackage.Tests.Other", "Skipped", "ignored")]), "PlayMode", True, "0", scope="ui")
+            check(_make_report([DIRECTOR_PLAY, ("TlUiPackage.Tests.Panel.Show", "Passed", None), ("TlUiPackage.Tests.Other", "Skipped", "ignored")]), "PlayMode", True, "0", scope="ui")
 
     def test_rejects_missing_required_suites(self):
         with self.assertRaisesRegex(ValueError, "graphics enabled"):
@@ -341,13 +368,19 @@ class CheckUnityResultsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Tl.Pack.Stats.Tests"):
             check(_make_report(_core_edit_cases(packs="0")), "EditMode", True, "ui", scope="all")
         with self.assertRaisesRegex(ValueError, "TlUiDesignerFlowTests"):
-            check(_make_report([("Tl.Unity.Tests.Core.Run", "Passed", None), ("Tl.Unity.Tracks.Tests.Run", "Passed", None), (RECORD_CORE_TEST, "Passed", None), ("TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJsonA", "Passed", None)]), "EditMode", True, "0", scope="all")
+            check(_make_report([("Tl.Unity.Tests.Core.Run", "Passed", None), ("Tl.Unity.Tracks.Tests.Run", "Passed", None), (RECORD_CORE_TEST, "Passed", None), ("TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJsonA", "Passed", None), DIRECTOR_EDIT]), "EditMode", True, "0", scope="all")
         with self.assertRaisesRegex(ValueError, "SceneJson"):
             check(_make_report([("Tl.Unity.Tests.Core.Run", "Passed", None), ("Tl.Unity.Tracks.Tests.Run", "Passed", None), (RECORD_CORE_TEST, "Passed", None), ("TlUiPackage.EditorTests.TlUiDesignerFlowTests.Run", "Passed", None)]), "EditMode", True, "0", scope="all")
         with self.assertRaisesRegex(ValueError, "UI pack tests"):
-            check(_make_report([("TlUiPackage.Tests.Panel.Show", "Passed", None)]), "PlayMode", True, "ui", scope="ui")
+            check(_make_report([DIRECTOR_PLAY, ("TlUiPackage.Tests.Panel.Show", "Passed", None)]), "PlayMode", True, "ui", scope="ui")
         with self.assertRaisesRegex(ValueError, "TlUiPackage.Tests"):
             check(_make_report([("TlUiPackage.Tests.Packs.Views.Bag", "Passed", None)]), "PlayMode", True, "ui", scope="ui")
+
+    def test_director_assemblies_must_run_on_the_ui_host(self):
+        with self.assertRaisesRegex(ValueError, "Tl.Ui.Director.Editor.Tests"):
+            check(_make_report([case for case in _core_edit_cases() if case != DIRECTOR_EDIT]), "EditMode", True, "0", scope="all")
+        with self.assertRaisesRegex(ValueError, "Tl.Ui.Director.Tests"):
+            check(_make_report([("TlUiPackage.Tests.Panel.Show", "Passed", None)]), "PlayMode", True, "0", scope="ui")
 
     def test_rejects_failed_child_inconclusive_and_bad_xml_counts(self):
         with self.assertRaisesRegex(ValueError, "Failed\\(Child\\)"):
@@ -401,6 +434,26 @@ class RunnerScriptTests(unittest.TestCase):
         calls = [json.loads(line) for line in records.read_text(encoding="utf-8").splitlines()] if records.exists() else []
         return result, calls, tmp_path
 
+    def test_local_studio_is_validated_and_not_listed_as_a_testable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            studio = Path(tmp) / "UI export"
+            (studio / "Editor").mkdir(parents=True)
+            manifest = studio / "package.json"
+            assembly = studio / "Editor/Studio.Authoring.Editor.asmdef"
+            manifest.write_text(json.dumps({"name": "com.tl.unrelated"}))
+            config = {"TL_UNITY_STUDIO": str(studio), "TL_UNITY_GRAPHICS": "0"}
+            result, calls, _ = self._run_runner(tmp, config)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("com.iafahim.studio.editor", result.stderr)
+            self.assertFalse(calls)
+            manifest.write_text(json.dumps({"name": "com.iafahim.studio.editor"}))
+            assembly.write_text(json.dumps({"name": "Studio.Authoring.Editor"}))
+            result, calls, root = self._run_runner(tmp, config)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            project = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual("file:" + studio.as_posix(), project["dependencies"]["com.iafahim.studio.editor"])
+            self.assertNotIn("com.iafahim.studio.editor", project["testables"])
+
     def test_split_with_display_runs_all_five_phases_zero_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"})
@@ -408,6 +461,7 @@ class RunnerScriptTests(unittest.TestCase):
             primary_manifest = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))
             primary = primary_manifest["dependencies"]
             packs = json.loads((root / "probe-packs/Packages/manifest.json").read_text(encoding="utf-8"))["dependencies"]
+            self.assertNotIn("com.iafahim.studio.editor", primary)
             self.assertIn("com.tl.pack.stats", primary)
             self.assertIn("com.tl.pack.inventory", primary)
             self.assertIn("com.tl.unity.ui", primary)
@@ -418,11 +472,20 @@ class RunnerScriptTests(unittest.TestCase):
             self.assertNotIn("com.tl.pack.force", primary)
             self.assertNotIn("com.tl.pack.clock", primary)
             self.assertNotIn("com.tl.pack.influence", primary)
-            for pack in ("clock", "force", "influence", "inventory", "motion", "stats"):
+            for pack in ("inventory", "motion", "stats"):
                 self.assertIn(f"com.tl.pack.{pack}", packs)
+            self.assertEqual({"com.tl.pack.motion", "com.tl.pack.stats", "com.tl.pack.inventory"}, {name for name in packs if name.startswith("com.tl.pack.")})
+            self.assertTrue(primary["com.tl.pack.stats"].endswith("/demos/shared/Stats"))
+            self.assertTrue(primary["com.tl.pack.inventory"].endswith("/demos/shared/Inventory"))
+            self.assertTrue(packs["com.tl.pack.motion"].endswith("/packs/Motion"))
             self.assertNotIn("com.tl.unity.ui", packs)
-            urp_indices = [idx for idx, c in enumerate(calls) if "-executeMethod" in c["args"]]
+            urp_indices = [idx for idx, c in enumerate(calls) if "TlProbeUrpSetup.Ensure" in c["args"]]
             test_indices = [idx for idx, c in enumerate(calls) if "-runTests" in c["args"]]
+            sync_index = next(idx for idx, c in enumerate(calls) if "Tl.Unity.Editor.TlMenuStubFiles.Sync" in c["args"])
+            self.assertIn("-quit", calls[sync_index]["args"])
+            self.assertIn("-quit", calls[sync_index + 1]["args"])
+            self.assertNotIn("-executeMethod", calls[sync_index + 1]["args"])
+            self.assertLess(sync_index + 1, test_indices[0])
             self.assertEqual(1, len(urp_indices))
             self.assertLess(urp_indices[0], test_indices[0])
             urp_call = calls[urp_indices[0]]
@@ -453,6 +516,7 @@ class RunnerScriptTests(unittest.TestCase):
             self.assertIn("PlayMode", test_calls[3])
             self.assertIn("-nographics", test_calls[4])
             self.assertNotIn("-force-vulkan", test_calls[4])
+            self.assertIn("Tl.Ui.Director.Tests", test_calls[4][test_calls[4].index("-assemblyNames") + 1].split(";"))
             self.assertIn("PlayModeUI", Path(test_calls[4][test_calls[4].index("-testResults") + 1]).name)
             self.assertIn("skipped=0", result.stdout)
             self.assertNotIn("skipped=1", result.stdout)
@@ -461,7 +525,7 @@ class RunnerScriptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, _ = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1"}, include_xvfb=True)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            urp_calls = [c for c in calls if "-executeMethod" in c["args"]]
+            urp_calls = [c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]
             self.assertEqual(1, len(urp_calls))
             self.assertIsNone(urp_calls[0]["xvfb"])
             self.assertIn("-nographics", urp_calls[0]["args"])
@@ -482,11 +546,11 @@ class RunnerScriptTests(unittest.TestCase):
             with self.subTest(graphics_mode=mode), tempfile.TemporaryDirectory() as tmp:
                 result, calls, _ = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": mode})
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+                self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
                 test_calls = [c["args"] for c in calls if "-runTests" in c["args"]]
                 self.assertEqual(4, len(test_calls))
-                self.assertIn("EditMode exit=0 errorCS=0 errorBC=0 ownWarn=0 total=6 passed=5 failed=0 skipped=1", result.stdout)
-                self.assertIn("EditModePacks exit=0 errorCS=0 errorBC=0 ownWarn=0 total=7 passed=7 failed=0 skipped=0", result.stdout)
+                self.assertIn("EditMode exit=0 errorCS=0 errorBC=0 ownWarn=0 total=7 passed=6 failed=0 skipped=1", result.stdout)
+                self.assertIn("EditModePacks exit=0 errorCS=0 errorBC=0 ownWarn=0 total=5 passed=5 failed=0 skipped=0", result.stdout)
 
     def test_graphics_one_fails_without_display_or_xvfb(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -499,25 +563,25 @@ class RunnerScriptTests(unittest.TestCase):
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "0", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(3, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "ui", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(3, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "0", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(2, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"}, args=("PlayMode",))
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(2, len([c for c in calls if "-runTests" in c["args"]]))
 
     def test_deliberate_runner_failures(self):

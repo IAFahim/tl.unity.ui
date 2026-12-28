@@ -6,12 +6,14 @@ from pathlib import Path
 
 GRAPHICS_TEST = "Tl.Unity.Record.Tests.TlFrameRecorderTests.RecordsByteIdenticalPicturesAcrossTwoRunsWithGraphics"
 RECORD_CORE_TEST = "Tl.Unity.Record.Tests.TlFrameRecorderTests.RecordsTicksAndPositionsDeterministicallyAndWarnsWithoutGraphics"
-GRAPHICS_REASON = "Requires a real graphics device"
-PACKS_DIR = Path(__file__).resolve().parents[2] / "external/tl-kinds/packs"
-
-
-def _pack_stems():
-    return [assembly.stem for assembly in sorted(PACKS_DIR.glob("*/Tests/*.asmdef"))]
+HIERARCHY_TEST = "DirectorExample.TlDirectorTests.StudioWritesSelectedHierarchyTimelines"
+HIERARCHY_REASON = "GameObject hierarchy export runs in projects without Entities."
+GRAPHICS_REASON = "Requires a real graphics device; run without -nographics to verify deterministic PNG pictures."
+SCRATCH_TEST = "Tl.Unity.Tracks.Tests.TlTimelineTests.ProjectRateScratchReimportsAndRebakesAnExistingPlayable"
+SCRATCH_REASON = "Use -tlRateScratch in an empty throwaway project"
+STUDIO_TEST = "DirectorExample.TlDirectorTests.TimelineMenuAndStudioWritePortableClipsAndMarkers"
+STUDIO_REASON = "Install Studio Authoring to test the Timeline JSON adapter."
+EDITOR_PACKS = ("Tl.Pack.Inventory.Tests", "Tl.Pack.Stats.Tests", "Tl.Pack.Motion.Tests", "TlPacks.Motion.Tests")
 
 
 def _check_summary(report, cases, mode):
@@ -35,12 +37,12 @@ def _require_prefix(passed, prefix, label):
 
 
 def _require_packs(passed):
-    for stem in _pack_stems():
+    for stem in EDITOR_PACKS:
         _require_prefix(passed, stem + ".", stem)
     _require_prefix(passed, "TlPacks.Tests.", "Tl.Unity.Packs.Tests")
 
 
-def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
+def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None, mixed_host=False, studio=False):
     if report.tag != "test-run":
         raise ValueError(f"{mode} expected an NUnit test-run root, got {report.tag}")
     for message in report.iter("message"):
@@ -52,7 +54,16 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
     if not cases:
         raise ValueError(f"{mode} reported no test cases")
     _check_summary(report, cases, mode)
-    allow_graphics_skip = mode == "EditMode" and not graphics and scope == "all"
+    allowed = {}
+    deferred = {}
+    if mode == "EditMode":
+        if scope == "all" and not graphics:
+            allowed[GRAPHICS_TEST] = GRAPHICS_REASON
+        if mixed_host and scope in ("core", "all"):
+            allowed[HIERARCHY_TEST] = HIERARCHY_REASON
+            allowed[SCRATCH_TEST] = SCRATCH_REASON
+            if not studio:
+                allowed[STUDIO_TEST] = STUDIO_REASON
     passed = set()
     for case in cases:
         name = case.get("fullname", "")
@@ -67,17 +78,20 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
             reason = "".join(reason_node.itertext()).strip() if reason_node is not None else ""
             if "more kinds than Tl allows" in reason:
                 raise ValueError(f"{mode} exceeded the 64-kind limit and omitted test kinds")
-            if allow_graphics_skip and name == GRAPHICS_TEST and GRAPHICS_REASON in reason:
+            if name in allowed and reason == allowed[name] and name not in deferred:
+                deferred[name] = reason
                 continue
             raise ValueError(f"{mode} unexpectedly skipped {name}: {reason or 'no reason'}")
         raise ValueError(f"{mode} {name} reported {result}")
     outcome = report.get("result")
     if outcome is not None:
-        if allow_graphics_skip:
+        if deferred:
             if outcome not in ("Passed", "Skipped", "Skipped:Ignored"):
                 raise ValueError(f"{mode} NUnit root reported {outcome}")
         elif outcome != "Passed":
             raise ValueError(f"{mode} NUnit root reported {outcome}")
+    if passed.intersection(deferred):
+        raise ValueError(f"{mode} reported the same test as skipped and passing")
     if not passed:
         raise ValueError(f"{mode} reported no passing tests")
     if mode == "EditMode":
@@ -96,6 +110,8 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
         elif scope == "packs":
             _require_packs(passed)
         elif scope in ("all", "core"):
+            if studio and STUDIO_TEST not in passed:
+                raise ValueError(f"EditMode missing passing {STUDIO_TEST}")
             _require_prefix(passed, "Tl.Unity.Tests.", "Tl.Unity.Tests")
             _require_prefix(passed, "Tl.Unity.Tracks.Tests.", "Tl.Unity.Tracks.Tests")
             if scope == "all" and RECORD_CORE_TEST not in passed:
@@ -109,6 +125,7 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
                 _require_prefix(passed, "TlUiPackage.EditorTests.", "TlUiPackage.EditorTests.")
                 _require_prefix(passed, "TlUiPackage.EditorTests.TlUiDesignerFlowTests.", "TlUiDesignerFlowTests")
                 _require_prefix(passed, "TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJson", "TlUiDesignerHelpersTests.SceneJson")
+                _require_prefix(passed, "TlUi.Tests.TlUiScreenBindingTests.", "Tl.Ui.Director.Editor.Tests")
         else:
             raise ValueError(f"Unsupported EditMode scope: {scope}")
     elif mode == "PlayMode":
@@ -118,11 +135,17 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
             views_passed = any(name.startswith(pack_prefix) for name in passed)
             if not regular_passed:
                 raise ValueError("PlayMode reported no passing TlUiPackage.Tests. tests")
+            _require_prefix(passed, "TlUi.Tests.TlUiDirectorTests.", "Tl.Ui.Director.Tests")
             if packs != "0" and not views_passed:
                 raise ValueError("PlayMode reported no passing UI pack tests")
         else:
             _require_prefix(passed, "Tl.Unity.Library.Tests.", "Tl.Unity.Library.Tests")
             _require_prefix(passed, "KindGame.", "Tl.Unity.Kinds.Tests")
+
+
+    else:
+        raise ValueError(f"Unsupported mode: {mode}")
+    return deferred
 
 
 def main(argv=None):
@@ -134,9 +157,17 @@ def main(argv=None):
     parser.add_argument("--scope", default="all")
     parser.add_argument("--graphics", default="0", choices=("0", "1"))
     parser.add_argument("--log", default=None)
+    parser.add_argument("--mixed-host", action="store_true")
+    parser.add_argument("--studio", action="store_true")
     args = parser.parse_args(argv)
     log_text = Path(args.log).read_text(encoding="utf-8", errors="replace") if args.log else None
-    check(tree.parse(args.xml).getroot(), args.mode, args.ui == "1", args.packs, scope=args.scope, graphics=args.graphics == "1", log_text=log_text)
+    deferred = check(
+        tree.parse(args.xml).getroot(), args.mode, args.ui == "1", args.packs,
+        scope=args.scope, graphics=args.graphics == "1", log_text=log_text,
+        mixed_host=args.mixed_host, studio=args.studio,
+    )
+    for name, reason in deferred.items():
+        print(f"Deferred in this host: {name} :: {reason}")
 
 
 if __name__ == "__main__":

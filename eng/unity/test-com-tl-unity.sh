@@ -27,6 +27,21 @@ case "$graphics_mode" in
 esac
 bash "$root/tools/sync-unity.sh" --check || exit 1
 "$python" "$root/eng/unity/check-force-demo-sample.py" >/dev/null || { "$python" "$root/eng/unity/check-force-demo-sample.py"; exit 1; }
+studio="${TL_UNITY_STUDIO:-}"
+if [ -n "$studio" ]; then
+  studio="$(cd "$studio" && pwd)" || exit 2
+  "$python" - "$(native "$studio")" <<'PYTHON' || exit 2
+import json
+import sys
+from pathlib import Path
+
+folder = Path(sys.argv[1])
+for file, expected in (("package.json", "com.iafahim.studio.editor"), ("Editor/Studio.Authoring.Editor.asmdef", "Studio.Authoring.Editor")):
+    path = folder / file
+    if not path.is_file() or json.loads(path.read_text(encoding="utf-8-sig")).get("name") != expected:
+        sys.exit(f"TL_UNITY_STUDIO requires {expected} in {path}")
+PYTHON
+fi
 graphics=0
 graphics_wrapper=""
 if [ "$graphics_mode" = 0 ]; then
@@ -95,17 +110,24 @@ prepare_probe() {
   local -a manifests=()
   case "$probe_packs" in
     0) ;;
-    1) manifests+=("$root"/packs/*/package.json) ;;
-    ui) manifests+=("$root"/packs/Stats/package.json "$root"/packs/Inventory/package.json) ;;
+    1)
+      [ -f "$root/packs/Motion/package.json" ] || { echo "Initialize external/tl-kinds/packs/Motion with git submodule update --init --recursive" >&2; exit 1; }
+      manifests+=("$root"/packs/Motion/package.json "$root"/demos/shared/{Stats,Inventory}/package.json)
+      ;;
+    ui) manifests+=("$root"/demos/shared/{Stats,Inventory}/package.json) ;;
   esac
   if [ "$probe_ui" = 1 ]; then
     manifests+=("$ui_root"/com.tl.ui/package.json "$ui_root"/com.tl.unity.ui/package.json)
   fi
   for manifest in "${manifests[@]}"; do
+    [ -f "$manifest" ] || { echo "Missing package manifest: $manifest" >&2; exit 1; }
     name="$(sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$manifest" | head -1)"
     packages="$packages    \"$name\": \"file:$(native "$(dirname "$manifest")")\","$'\n'
     testables="$testables, \"$name\""
   done
+  if [ -n "$studio" ]; then
+    packages="$packages    \"com.iafahim.studio.editor\": \"file:$(native "$studio")\","$'\n'
+  fi
   if [ "$include_urp" = 1 ]; then
     urp=$'    "com.unity.render-pipelines.universal": "17.7.0",\n'
   fi
@@ -263,6 +285,10 @@ fi
 if [ "$graphics" = 1 ] && [ "$need_edit" = 1 ]; then
   ensure_urp "$probe" "$out/urp-setup.log"
 fi
+if [ "$primary_ui" = 1 ] && [ "$need_edit" = 1 ]; then
+  "$unity" -batchmode -nographics -quit -projectPath "$(native "$probe")" -executeMethod Tl.Unity.Editor.TlMenuStubFiles.Sync -logFile "$(native "$out/ui-menu-sync.log")" || exit 1
+  "$unity" -batchmode -nographics -quit -projectPath "$(native "$probe")" -logFile "$(native "$out/ui-menu-compile.log")" || exit 1
+fi
 status=0
 run_tests() {
   local target_probe="$1" mode="$2" report="$3" ui_flag="$4" packs_flag="$5" scope="$6" use_graphics="$7"
@@ -287,7 +313,11 @@ run_tests() {
   total="$(attr total)"; passed="$(attr passed)"; failed="$(attr failed)"; skipped="$(attr skipped)"
   echo "$report exit=$code errorCS=${errors:-0} errorBC=${burst:-0} ownWarn=${own_warnings:-0} total=$total passed=$passed failed=$failed skipped=$skipped"
   if [ "$total" -gt 0 ]; then
-    if "$python" "$ui_root/eng/unity/check_unity_results.py" "$xml" "$mode" "$ui_flag" "$packs_flag" --scope "$scope" --graphics "$use_graphics" --log "$log"; then
+    local context=(--mixed-host)
+    if [ -n "$studio" ]; then
+      context+=(--studio)
+    fi
+    if "$python" "$ui_root/eng/unity/check_unity_results.py" "$xml" "$mode" "$ui_flag" "$packs_flag" "${context[@]}" --scope "$scope" --graphics "$use_graphics" --log "$log"; then
       check_ok=1
     fi
   fi
@@ -345,21 +375,12 @@ for mode in "$@"; do
       run_tests "$probe" EditMode EditModeGraphics 0 0 graphics 1 -assemblyNames "Tl.Unity.Record.Tests"
     fi
     if [ "$split_packs" = 1 ]; then
-      pack_assemblies=""
-      while IFS= read -r asmdef; do
-        stem="$(basename "$asmdef" .asmdef)"
-        if [ -n "$pack_assemblies" ]; then
-          pack_assemblies="$pack_assemblies;$stem"
-        else
-          pack_assemblies="$stem"
-        fi
-      done < <(printf '%s\n' "$root"/packs/*/Tests/*.asmdef | LC_ALL=C sort)
-      pack_assemblies="$pack_assemblies;Tl.Unity.Packs.Tests"
+      pack_assemblies='Tl.Pack.Inventory.Tests;Tl.Pack.Stats.Tests;Tl.Pack.Motion.Tests;Tl.Unity.Pack.Motion.Tests;Tl.Unity.Packs.Tests'
       run_tests "$packs_probe" EditMode EditModePacks 0 1 packs 0 -assemblyNames "$pack_assemblies"
     fi
   elif [ "$mode" = PlayMode ]; then
     if [ "$ui" = 1 ]; then
-      ui_assemblies='Tl.Unity.UI.Tests;Tl.Unity.UI.Packs.Tests'
+      ui_assemblies='Tl.Unity.UI.Tests;Tl.Unity.UI.Packs.Tests;Tl.Ui.Director.Tests'
       run_tests "$probe" PlayMode PlayMode 0 "$primary_packs" core 0 -assemblyNames "!${ui_assemblies//;/;!}"
       run_tests "$probe" PlayMode PlayModeUI 1 "$primary_packs" ui 0 -assemblyNames "$ui_assemblies"
     else

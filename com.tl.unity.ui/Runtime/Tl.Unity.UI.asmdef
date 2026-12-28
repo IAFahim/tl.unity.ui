@@ -14,7 +14,8 @@
     "Unity.Mathematics",
     "Unity.Scenes",
     "Unity.Timeline",
-    "Unity.Transforms"
+    "Unity.Transforms",
+    "Tl.Ui.Director"
   ],
   "allowUnsafeCode": true,
   "autoReferenced": true

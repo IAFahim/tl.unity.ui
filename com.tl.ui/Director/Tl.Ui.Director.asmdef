@@ -1,0 +1,11 @@
+{
+  "name": "Tl.Ui.Director",
+  "rootNamespace": "TlUi",
+  "references": [
+    "Tl.Core",
+    "Tl.Ui",
+    "Tl.Unity",
+    "Tl.Unity.Tracks",
+    "Unity.Timeline"
+  ]
+}

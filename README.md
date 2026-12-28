@@ -2,6 +2,8 @@
 
 UI Toolkit screens driven by [Tl](https://github.com/IAFahim/tl) timelines and Unity ECS. Built for Unity 7 (`7000.0.0a22` or newer).
 
+For ordinary GameObjects, [bind a UI Toolkit screen to Tl Director](docs/DIRECTOR.md). Install `com.tl.ui` with Tl playback to apply clips directly to named elements on the panel. Use the ECS setup below for screens driven by data from Burst systems.
+
 You make the screen the usual UI Toolkit way, with UXML, USS and UI Builder. Then three things drive it:
 
 - **Timelines move the screen.** Show, hide, add a class, animate a value or type out text, all from clips in Unity's Timeline window.
@@ -162,14 +164,14 @@ How dragging works:
 | [`com.tl.ui`](com.tl.ui/) | Tl UI | Engine-free UI clips and rules. It also builds as a plain .NET project. |
 | [`com.tl.unity.ui`](com.tl.unity.ui/) | Tl Unity UI | The Unity side: UI Toolkit, ECS, input, samples and tests. |
 
-Both Unity packages use [Tl playback](https://github.com/IAFahim/tl/tree/main/unity/com.tl.unity/). The optional [Stats](https://github.com/IAFahim/tl/tree/main/packs/Stats/) and [Inventory](https://github.com/IAFahim/tl/tree/main/packs/Inventory/) packs enable the ready-made views for player stats and bags.
+Both Unity packages use [Tl playback](https://github.com/IAFahim/tl/tree/main/unity/com.tl.unity/). The optional [Stats](https://github.com/IAFahim/tl/tree/main/demos/shared/Stats/) and [Inventory](https://github.com/IAFahim/tl/tree/main/demos/shared/Inventory/) packs enable the ready-made views for player stats and bags.
 
 ## Install
 
 Add these three lines to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#main",
+"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#ff26e6f89f879415d17ca84bdc33b991b2818621",
 "com.tl.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main",
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
@@ -360,7 +362,7 @@ cd tl.unity.ui
 dotnet test com.tl.ui/Tests~/Tl.Ui.Tests
 ```
 
-Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set TL_UNITY_PACKS=ui for Stats and Inventory.
+Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set `TL_UNITY_PACKS=ui` for Stats and Inventory from `demos/shared`. Set `TL_UNITY_PACKS=1` to include the Motion submodule in the full test run. Use `git submodule update --init --recursive` to populate the pinned sources. The Force demo ships in `com.tl.unity` as a sample.
 
 The EditMode tests need tl at or after the merge of [pull request 822](https://github.com/IAFahim/tl/pull/822) in `external/tl-kinds`. With an older tl, `SceneJsonKeepsTheScreensNumberedNamesAndPanelBindings` fails, because that tl does not check for a leftover `export.ui.json`.
 
