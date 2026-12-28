@@ -8,6 +8,7 @@ using Tl.Ui;
 using Tl.Unity;
 using UnityEngine;
 using UnityEngine.Playables;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.Timeline;
 using UnityEngine.UIElements;
@@ -246,6 +247,51 @@ namespace TlUi.Tests
             Assert.IsFalse(a[4].enabledSelf);
             director.Stop();
             Assert.IsTrue(a[4].enabledSelf);
+        }
+
+        [UnityTest]
+        public IEnumerator AnUnloadedScreenCanBeReplacedWithoutReplayingItsCommands()
+        {
+            var sceneName = "UiActor-" + Guid.NewGuid().ToString("N");
+            var scene = SceneManager.CreateScene(sceneName);
+            var actor = Screen("Actor");
+            SceneManager.MoveGameObjectToScene(actor.gameObject, scene);
+            yield return Ready(actor);
+            var original = Populate(actor);
+            Build(actor);
+            var hide = actor.GetComponent<TlUiHide>();
+            director.Play();
+            director.Seek(0.7);
+            Assert.AreEqual(DisplayStyle.None, original[0].style.display.value);
+            hide.enabled = false;
+            director.Seek(0.75);
+            Assert.AreEqual(DisplayStyle.Flex, original[0].style.display.value);
+            hide.enabled = true;
+            director.Seek(0.8);
+            Assert.AreEqual(DisplayStyle.None, original[0].style.display.value);
+            yield return SceneManager.UnloadSceneAsync(scene);
+            Assert.IsTrue(actor == null);
+
+            var replacement = SceneManager.CreateScene(sceneName);
+            var fresh = Screen("Actor");
+            SceneManager.MoveGameObjectToScene(fresh.gameObject, replacement);
+            yield return Ready(fresh);
+            var current = Populate(fresh);
+            Install(fresh);
+            var fired = 0;
+            fresh.OnSignal.AddListener(_ => fired++);
+            Bind(fresh);
+            director.Bind();
+            director.Seek(0.85);
+            Assert.AreEqual(0, fired);
+            Assert.IsFalse(current[4].enabledSelf);
+            director.Seek(0.6);
+            director.Seek(0.8);
+            Assert.AreEqual(1, fired);
+            director.Stop();
+            Assert.IsTrue(current[4].enabledSelf);
+            yield return SceneManager.UnloadSceneAsync(replacement);
+            Assert.IsTrue(fresh == null);
         }
 
         [UnityTest]

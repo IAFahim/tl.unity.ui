@@ -263,6 +263,10 @@ fi
 if [ "$graphics" = 1 ] && [ "$need_edit" = 1 ]; then
   ensure_urp "$probe" "$out/urp-setup.log"
 fi
+if [ "$primary_ui" = 1 ] && [ "$need_edit" = 1 ]; then
+  "$unity" -batchmode -nographics -quit -projectPath "$(native "$probe")" -executeMethod Tl.Unity.Editor.TlMenuStubFiles.Sync -logFile "$(native "$out/ui-menu-sync.log")" || exit 1
+  "$unity" -batchmode -nographics -quit -projectPath "$(native "$probe")" -logFile "$(native "$out/ui-menu-compile.log")" || exit 1
+fi
 status=0
 run_tests() {
   local target_probe="$1" mode="$2" report="$3" ui_flag="$4" packs_flag="$5" scope="$6" use_graphics="$7"
@@ -359,7 +363,7 @@ for mode in "$@"; do
     fi
   elif [ "$mode" = PlayMode ]; then
     if [ "$ui" = 1 ]; then
-      ui_assemblies='Tl.Unity.UI.Tests;Tl.Unity.UI.Packs.Tests'
+      ui_assemblies='Tl.Unity.UI.Tests;Tl.Unity.UI.Packs.Tests;Tl.Ui.Director.Tests'
       run_tests "$probe" PlayMode PlayMode 0 "$primary_packs" core 0 -assemblyNames "!${ui_assemblies//;/;!}"
       run_tests "$probe" PlayMode PlayModeUI 1 "$primary_packs" ui 0 -assemblyNames "$ui_assemblies"
     else

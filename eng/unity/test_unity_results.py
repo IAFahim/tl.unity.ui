@@ -125,6 +125,10 @@ if "-createProject" in args:
         Path(log_path).write_text("created\\n", encoding="utf-8")
     sys.exit(0)
 
+if "-quit" in args and execute_method != "TlProbeUrpSetup.Ensure":
+    Path(log_path).write_text("imported\\n", encoding="utf-8")
+    sys.exit(0)
+
 if execute_method == "TlProbeUrpSetup.Ensure":
     project = Path(arg_value("-projectPath"))
     urp_dir = project / "Assets/TlProbeUrp"
@@ -421,8 +425,13 @@ class RunnerScriptTests(unittest.TestCase):
             for pack in ("clock", "force", "influence", "inventory", "motion", "stats"):
                 self.assertIn(f"com.tl.pack.{pack}", packs)
             self.assertNotIn("com.tl.unity.ui", packs)
-            urp_indices = [idx for idx, c in enumerate(calls) if "-executeMethod" in c["args"]]
+            urp_indices = [idx for idx, c in enumerate(calls) if "TlProbeUrpSetup.Ensure" in c["args"]]
             test_indices = [idx for idx, c in enumerate(calls) if "-runTests" in c["args"]]
+            sync_index = next(idx for idx, c in enumerate(calls) if "Tl.Unity.Editor.TlMenuStubFiles.Sync" in c["args"])
+            self.assertIn("-quit", calls[sync_index]["args"])
+            self.assertIn("-quit", calls[sync_index + 1]["args"])
+            self.assertNotIn("-executeMethod", calls[sync_index + 1]["args"])
+            self.assertLess(sync_index + 1, test_indices[0])
             self.assertEqual(1, len(urp_indices))
             self.assertLess(urp_indices[0], test_indices[0])
             urp_call = calls[urp_indices[0]]
@@ -453,6 +462,7 @@ class RunnerScriptTests(unittest.TestCase):
             self.assertIn("PlayMode", test_calls[3])
             self.assertIn("-nographics", test_calls[4])
             self.assertNotIn("-force-vulkan", test_calls[4])
+            self.assertIn("Tl.Ui.Director.Tests", test_calls[4][test_calls[4].index("-assemblyNames") + 1].split(";"))
             self.assertIn("PlayModeUI", Path(test_calls[4][test_calls[4].index("-testResults") + 1]).name)
             self.assertIn("skipped=0", result.stdout)
             self.assertNotIn("skipped=1", result.stdout)
@@ -461,7 +471,7 @@ class RunnerScriptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, _ = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1"}, include_xvfb=True)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            urp_calls = [c for c in calls if "-executeMethod" in c["args"]]
+            urp_calls = [c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]
             self.assertEqual(1, len(urp_calls))
             self.assertIsNone(urp_calls[0]["xvfb"])
             self.assertIn("-nographics", urp_calls[0]["args"])
@@ -482,7 +492,7 @@ class RunnerScriptTests(unittest.TestCase):
             with self.subTest(graphics_mode=mode), tempfile.TemporaryDirectory() as tmp:
                 result, calls, _ = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": mode})
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+                self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
                 test_calls = [c["args"] for c in calls if "-runTests" in c["args"]]
                 self.assertEqual(4, len(test_calls))
                 self.assertIn("EditMode exit=0 errorCS=0 errorBC=0 ownWarn=0 total=6 passed=5 failed=0 skipped=1", result.stdout)
@@ -499,25 +509,25 @@ class RunnerScriptTests(unittest.TestCase):
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "0", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(3, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "ui", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(3, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "0", "TL_UNITY_GRAPHICS": "0"})
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(2, len([c for c in calls if "-runTests" in c["args"]]))
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "TL_UNITY_GRAPHICS": "0"}, args=("PlayMode",))
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertFalse((root / "probe-packs").exists())
-            self.assertEqual(0, len([c for c in calls if "-executeMethod" in c["args"]]))
+            self.assertEqual(0, len([c for c in calls if "TlProbeUrpSetup.Ensure" in c["args"]]))
             self.assertEqual(2, len([c for c in calls if "-runTests" in c["args"]]))
 
     def test_deliberate_runner_failures(self):
