@@ -167,10 +167,16 @@ namespace TlUi
                     continue;
                 var look = UiRules.LookOf(switches, state.Ids);
                 if (!look.Equals(state.ShownLook))
-                    view.ApplyLook(state, look);
+                {
+                    view.ApplyLook(state.Element, state.Attached, state.AuthoredEnabled, state.AuthoredClasses, look, state.Inline);
+                    state.ShownLook = look;
+                }
                 var values = UiView.ChannelLookOf(state.Ids, channels);
                 if (!values.Equals(state.ShownChannels))
-                    view.ApplyChannelLook(state, values);
+                {
+                    view.ApplyChannelLook(state.Element, state.ShownChannels, values, state.AuthoredText, state.AuthoredValue, state.Inline);
+                    state.ShownChannels = values;
+                }
             }
             switches = default;
             if (tick > skipThrough && Application.isPlaying)

@@ -276,20 +276,30 @@ namespace TlUi.Tests
             var fresh = Screen("Actor");
             SceneManager.MoveGameObjectToScene(fresh.gameObject, replacement);
             yield return Ready(fresh);
+            var title = new Label("authored title") { name = "target6" };
+            title.style.opacity = 0.375f;
+            fresh.Root.Add(title);
             var current = Populate(fresh);
             Install(fresh);
             var fired = 0;
-            fresh.OnSignal.AddListener(_ => fired++);
+            fresh.OnSignal.AddListener(_ =>
+            {
+                fired++;
+                fresh.enabled = false;
+            });
             Bind(fresh);
             director.Bind();
             director.Seek(0.85);
             Assert.AreEqual(0, fired);
             Assert.IsFalse(current[4].enabledSelf);
+            Assert.AreEqual(0.85f, title.style.opacity.value, 0.001f);
             director.Seek(0.6);
             director.Seek(0.8);
             Assert.AreEqual(1, fired);
-            director.Stop();
+            Assert.IsFalse(fresh.enabled);
+            Assert.AreEqual(0.375f, title.style.opacity.value);
             Assert.IsTrue(current[4].enabledSelf);
+            director.Stop();
             yield return SceneManager.UnloadSceneAsync(replacement);
             Assert.IsTrue(fresh == null);
         }

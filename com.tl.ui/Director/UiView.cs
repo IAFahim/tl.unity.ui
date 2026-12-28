@@ -37,8 +37,10 @@ namespace TlUi
 
         public void RestoreAuthoredState(IUiSurface state)
         {
-            ApplyLook(state, default);
-            ApplyChannelLook(state, default);
+            ApplyLook(state.Element, state.Attached, state.AuthoredEnabled, state.AuthoredClasses, default, state.Inline);
+            state.ShownLook = default;
+            ApplyChannelLook(state.Element, state.ShownChannels, default, state.AuthoredText, state.AuthoredValue, state.Inline);
+            state.ShownChannels = default;
             foreach (var attached in state.Attached)
                 attached?.RemoveFromHierarchy();
         }
@@ -52,77 +54,74 @@ namespace TlUi
             return prefixes[length] ??= text.Substring(0, length);
         }
 
-        string ShownText(IUiSurface state, in UiChannelLook look)
+        string ShownText(string authoredText, in UiChannelLook look)
         {
             var slot = look.TextSlot;
-            var text = look.HasText && slot >= 0 && slot < TextSlots.Count ? TextSlots[slot] : state.AuthoredText;
+            var text = look.HasText && slot >= 0 && slot < TextSlots.Count ? TextSlots[slot] : authoredText;
             if (text == null || !look.Has(UiProperty.Reveal))
                 return text;
             return PrefixOf(text, UiRules.RevealedLength(text.Length, look.Reveal));
         }
 
-        void ShowOrHideAttachedTemplate(IUiSurface state, int slot, bool attached)
+        void ShowOrHideAttachedTemplate(VisualElement element, TemplateContainer[] instances, int slot, bool attached)
         {
-            var instance = state.Attached[slot];
+            var instance = instances[slot];
             if (attached && instance == null && TemplateSlots[slot] != null)
             {
-                instance = state.Attached[slot] = TemplateSlots[slot].Instantiate();
+                instance = instances[slot] = TemplateSlots[slot].Instantiate();
                 warn?.Invoke(TemplateSlots[slot], instance, "an Attach template");
             }
             if (instance == null)
                 return;
-            if (attached && instance.hierarchy.parent != state.Element)
-                state.Element.Add(instance);
+            if (attached && instance.hierarchy.parent != element)
+                element.Add(instance);
             instance.style.display = attached ? new StyleEnum<DisplayStyle>(DisplayStyle.Flex) : new StyleEnum<DisplayStyle>(DisplayStyle.None);
         }
 
-        public void ApplyLook(IUiSurface state, in UiLook look)
+        public void ApplyLook(VisualElement element, TemplateContainer[] instances, bool authoredEnabled,
+            byte authoredClasses, in UiLook look, InlineStyles inline = null)
         {
-            var element = state.Element;
             element.style.display = look.Display == UiDisplay.Hidden ? new StyleEnum<DisplayStyle>(DisplayStyle.None)
                 : look.Display == UiDisplay.Shown ? new StyleEnum<DisplayStyle>(DisplayStyle.Flex)
-                : state.Inline?.Display ?? new StyleEnum<DisplayStyle>(StyleKeyword.Null);
-            element.style.visibility = look.Visibility == UiVisibility.Invisible ? new StyleEnum<Visibility>(Visibility.Hidden) : state.Inline?.Visibility ?? new StyleEnum<Visibility>(StyleKeyword.Null);
-            element.SetEnabled(look.IsUsable(state.AuthoredEnabled));
+                : inline?.Display ?? new StyleEnum<DisplayStyle>(StyleKeyword.Null);
+            element.style.visibility = look.Visibility == UiVisibility.Invisible ? new StyleEnum<Visibility>(Visibility.Hidden) : inline?.Visibility ?? new StyleEnum<Visibility>(StyleKeyword.Null);
+            element.SetEnabled(look.IsUsable(authoredEnabled));
             for (var slot = 0; slot < ClassSlots.Count && slot < UiIds.SlotCount; slot++)
                 if (!string.IsNullOrEmpty(ClassSlots[slot]))
-                    element.EnableInClassList(ClassSlots[slot], look.ClassIsOn(slot, (state.AuthoredClasses & (1 << slot)) != 0));
+                    element.EnableInClassList(ClassSlots[slot], look.ClassIsOn(slot, (authoredClasses & (1 << slot)) != 0));
             for (var slot = 0; slot < TemplateSlots.Count && slot < UiIds.SlotCount; slot++)
-                ShowOrHideAttachedTemplate(state, slot, look.TemplateIsAttached(slot));
-            state.ShownLook = look;
+                ShowOrHideAttachedTemplate(element, instances, slot, look.TemplateIsAttached(slot));
         }
 
-        public void ApplyChannelLook(IUiSurface state, in UiChannelLook look)
+        public void ApplyChannelLook(VisualElement element, in UiChannelLook shown, in UiChannelLook look,
+            string authoredText, float authoredValue, InlineStyles inline = null)
         {
-            var element = state.Element;
-            var shown = state.ShownChannels;
             if (look.Has(UiProperty.Opacity) != shown.Has(UiProperty.Opacity) || look.Opacity != shown.Opacity)
-                element.style.opacity = look.Has(UiProperty.Opacity) ? new StyleFloat(look.Opacity) : state.Inline?.Opacity ?? new StyleFloat(StyleKeyword.Null);
+                element.style.opacity = look.Has(UiProperty.Opacity) ? new StyleFloat(look.Opacity) : inline?.Opacity ?? new StyleFloat(StyleKeyword.Null);
             var translated = look.Has(UiProperty.MoveX) || look.Has(UiProperty.MoveY);
             var wasTranslated = shown.Has(UiProperty.MoveX) || shown.Has(UiProperty.MoveY);
             if (translated != wasTranslated || look.TranslateX != shown.TranslateX || look.TranslateY != shown.TranslateY)
-                element.style.translate = translated ? new StyleTranslate(new Translate(new Length(look.TranslateX), new Length(look.TranslateY))) : state.Inline?.Translate ?? new StyleTranslate(StyleKeyword.Null);
+                element.style.translate = translated ? new StyleTranslate(new Translate(new Length(look.TranslateX), new Length(look.TranslateY))) : inline?.Translate ?? new StyleTranslate(StyleKeyword.Null);
             if (look.Has(UiProperty.Scale) != shown.Has(UiProperty.Scale) || look.Scale != shown.Scale)
-                element.style.scale = look.Has(UiProperty.Scale) ? new StyleScale(new Scale(new Vector2(look.Scale, look.Scale))) : state.Inline?.Scale ?? new StyleScale(StyleKeyword.Null);
+                element.style.scale = look.Has(UiProperty.Scale) ? new StyleScale(new Scale(new Vector2(look.Scale, look.Scale))) : inline?.Scale ?? new StyleScale(StyleKeyword.Null);
             if (look.Has(UiProperty.Rotate) != shown.Has(UiProperty.Rotate) || look.Rotate != shown.Rotate)
-                element.style.rotate = look.Has(UiProperty.Rotate) ? new StyleRotate(new Rotate(new Angle(look.Rotate, AngleUnit.Degree))) : state.Inline?.Rotate ?? new StyleRotate(StyleKeyword.Null);
+                element.style.rotate = look.Has(UiProperty.Rotate) ? new StyleRotate(new Rotate(new Angle(look.Rotate, AngleUnit.Degree))) : inline?.Rotate ?? new StyleRotate(StyleKeyword.Null);
             if (look.Has(UiProperty.WidthPercent) != shown.Has(UiProperty.WidthPercent) || look.Width != shown.Width)
-                element.style.width = look.Has(UiProperty.WidthPercent) ? new StyleLength(Length.Percent(look.Width)) : state.Inline?.Width ?? new StyleLength(StyleKeyword.Null);
+                element.style.width = look.Has(UiProperty.WidthPercent) ? new StyleLength(Length.Percent(look.Width)) : inline?.Width ?? new StyleLength(StyleKeyword.Null);
             if (look.Has(UiProperty.HeightPercent) != shown.Has(UiProperty.HeightPercent) || look.Height != shown.Height)
-                element.style.height = look.Has(UiProperty.HeightPercent) ? new StyleLength(Length.Percent(look.Height)) : state.Inline?.Height ?? new StyleLength(StyleKeyword.Null);
+                element.style.height = look.Has(UiProperty.HeightPercent) ? new StyleLength(Length.Percent(look.Height)) : inline?.Height ?? new StyleLength(StyleKeyword.Null);
             if (element is TextElement textElement && (look.HasText || look.Has(UiProperty.Reveal) || shown.HasText || shown.Has(UiProperty.Reveal)))
             {
-                var text = ShownText(state, look);
+                var text = ShownText(authoredText, look);
                 if (!ReferenceEquals(textElement.text, text))
                     textElement.text = text;
             }
             var valueChanged = look.Has(UiProperty.Value) != shown.Has(UiProperty.Value) || look.Value != shown.Value;
-            var shownValue = look.Has(UiProperty.Value) ? look.Value : state.AuthoredValue;
+            var shownValue = look.Has(UiProperty.Value) ? look.Value : authoredValue;
             if (valueChanged && element is INotifyValueChanged<float> valued)
                 valued.SetValueWithoutNotify(shownValue);
             else if (valueChanged && element is INotifyValueChanged<int> wholeValued)
                 wholeValued.SetValueWithoutNotify(Mathf.RoundToInt(shownValue));
-            state.ShownChannels = look;
         }
 
         public static UiChannelLook ChannelLookOf(ulong ids, in UiChannels channels)

@@ -1113,22 +1113,22 @@ namespace TlUi
             return total;
         }
 
-        void ApplyLook(UiElementState state, in UiLook look) => View.ApplyLook(state, look);
-
-        void ApplyChannelLook(UiElementState state, in UiChannelLook look) => View.ApplyChannelLook(state, look);
-
         void ApplySwitches(in UiSwitches latest)
         {
             var touchedIds = _applyEverything ? ulong.MaxValue : UiRules.TouchedIds(_shownSwitches, latest);
             if (touchedIds == 0)
                 return;
+            var writer = View;
             foreach (var state in _elements)
             {
                 if ((state.Ids & touchedIds) == 0)
                     continue;
                 var look = UiRules.LookOf(latest, state.Ids);
                 if (_applyEverything || !look.Equals(state.ShownLook))
-                    ApplyLook(state, look);
+                {
+                    writer.ApplyLook(state.Element, state.Attached, state.AuthoredEnabled, state.AuthoredClasses, look);
+                    state.ShownLook = look;
+                }
             }
             _shownSwitches = latest;
         }
@@ -1141,13 +1141,17 @@ namespace TlUi
             var touchedIds = _applyEverything ? ulong.MaxValue : UiRules.TouchedTargetsOfChannels(_shownChannels, latest);
             if (touchedIds == 0)
                 return;
+            var writer = View;
             foreach (var state in _elements)
             {
                 if ((state.Ids & touchedIds) == 0)
                     continue;
                 var look = ChannelLookOf(state, latest);
                 if (_applyEverything || !look.Equals(state.ShownChannels))
-                    ApplyChannelLook(state, look);
+                {
+                    writer.ApplyChannelLook(state.Element, state.ShownChannels, look, state.AuthoredText, state.AuthoredValue);
+                    state.ShownChannels = look;
+                }
             }
             _shownChannels = latest;
         }
