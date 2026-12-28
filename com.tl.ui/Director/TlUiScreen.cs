@@ -67,7 +67,7 @@ namespace TlUi
         public void ResolveTargets()
         {
             Restore();
-            if (Root != null)
+            if (Root != null && !Root.resourcesReleased)
                 Collect(Root);
             resolved = true;
         }
@@ -95,7 +95,8 @@ namespace TlUi
         void Restore()
         {
             foreach (var element in elements)
-                View.RestoreAuthoredState(element);
+                if (!element.Element.resourcesReleased)
+                    View.RestoreAuthoredState(element);
             elements.Clear();
             resolved = false;
         }
@@ -162,6 +163,8 @@ namespace TlUi
             var view = View;
             foreach (var state in elements)
             {
+                if (state.Element.resourcesReleased)
+                    continue;
                 var look = UiRules.LookOf(switches, state.Ids);
                 if (!look.Equals(state.ShownLook))
                     view.ApplyLook(state, look);
@@ -182,7 +185,7 @@ namespace TlUi
                 for (var index = 0; index < focus.Count; index++)
                 {
                     foreach (var state in elements)
-                        if ((state.Ids & UiIds.BitOf(focus[index])) != 0)
+                        if (!state.Element.resourcesReleased && (state.Ids & UiIds.BitOf(focus[index])) != 0)
                         {
                             state.Element.Focus();
                             if (token != revision)

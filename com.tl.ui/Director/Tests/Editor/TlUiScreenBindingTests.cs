@@ -98,6 +98,8 @@ namespace TlUi.Tests
                     EditorSceneManager.ClosePreviewScene(scene);
                 AssetDatabase.DeleteAsset(folder);
             }
+            yield return null;
+            LogAssert.NoUnexpectedReceived();
         }
     }
 }
