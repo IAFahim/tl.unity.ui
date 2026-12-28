@@ -25,3 +25,12 @@ The **Tl UI > Samples > Build Basics** and other sample menus and the **Tl UI > 
 In batch mode use three Editor launches on a new host. First launch with `-batchmode -nographics -quit -projectPath "$project" -executeMethod Tl.Unity.Editor.TlMenuStubFiles.Sync` to generate the scripts. Open the same project with `-batchmode -nographics -quit -projectPath "$project"` to compile the menu assembly. Then start the tests in the same project. The mixed-host runner `eng/unity/test-com-tl-unity.sh` does both preparation steps before Edit Mode.
 
 Add `com.tl.ui` to `testables`. Run Edit Mode assembly `Tl.Ui.Director.Editor.Tests` and Play Mode assembly `Tl.Ui.Director.Tests`. Run `dotnet test com.tl.ui/Tests~/Tl.Ui.Tests` from a checkout with its TL source dependency. Set `TL_UI_VECTOR` for .NET and `TL_UI_DIRECTOR_VECTOR` for Unity to separate absolute JSON paths. The portable fixture bakes the UI tracks and reads the resulting columns and events. The Play Mode fixture reads styles, text, classes, template visibility, focus and signal callbacks from two seconds of director playback. Compare all 120 frames by tick with a tolerance of 0.001 for opacity and exact matches for every other field.
+
+## Run the mixed package suite
+
+From a checkout with recursive submodules, set `UNITY` to the Editor executable. Set `TL_UNITY_PACKS=1` for Motion and the two shared UI demos. The pinned TL package includes two Editor tests for Studio JSON export. To run those tests, set `TL_UNITY_STUDIO` to the local folder containing the Studio Authoring package manifest and its Editor assembly. The standalone UI host works without Studio. A full run treats ignored adapter tests as failures.
+
+```bash
+export TL_UNITY_STUDIO="/path/to/Studio/Packages/com.iafahim.studio.editor"
+TL_UNITY_UI=1 TL_UNITY_PACKS=1 bash eng/unity/test-com-tl-unity.sh EditMode PlayMode
+```

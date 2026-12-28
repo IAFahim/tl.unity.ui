@@ -27,6 +27,21 @@ case "$graphics_mode" in
 esac
 bash "$root/tools/sync-unity.sh" --check || exit 1
 "$python" "$root/eng/unity/check-force-demo-sample.py" >/dev/null || { "$python" "$root/eng/unity/check-force-demo-sample.py"; exit 1; }
+studio="${TL_UNITY_STUDIO:-}"
+if [ -n "$studio" ]; then
+  studio="$(cd "$studio" && pwd)" || exit 2
+  "$python" - "$(native "$studio")" <<'PYTHON' || exit 2
+import json
+import sys
+from pathlib import Path
+
+folder = Path(sys.argv[1])
+for file, expected in (("package.json", "com.iafahim.studio.editor"), ("Editor/Studio.Authoring.Editor.asmdef", "Studio.Authoring.Editor")):
+    path = folder / file
+    if not path.is_file() or json.loads(path.read_text(encoding="utf-8-sig")).get("name") != expected:
+        sys.exit(f"TL_UNITY_STUDIO requires {expected} in {path}")
+PYTHON
+fi
 graphics=0
 graphics_wrapper=""
 if [ "$graphics_mode" = 0 ]; then
@@ -110,6 +125,9 @@ prepare_probe() {
     packages="$packages    \"$name\": \"file:$(native "$(dirname "$manifest")")\","$'\n'
     testables="$testables, \"$name\""
   done
+  if [ -n "$studio" ]; then
+    packages="$packages    \"com.iafahim.studio.editor\": \"file:$(native "$studio")\","$'\n'
+  fi
   if [ "$include_urp" = 1 ]; then
     urp=$'    "com.unity.render-pipelines.universal": "17.7.0",\n'
   fi

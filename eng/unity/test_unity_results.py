@@ -413,6 +413,26 @@ class RunnerScriptTests(unittest.TestCase):
         calls = [json.loads(line) for line in records.read_text(encoding="utf-8").splitlines()] if records.exists() else []
         return result, calls, tmp_path
 
+    def test_local_studio_is_validated_and_not_listed_as_a_testable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            studio = Path(tmp) / "UI export"
+            (studio / "Editor").mkdir(parents=True)
+            manifest = studio / "package.json"
+            assembly = studio / "Editor/Studio.Authoring.Editor.asmdef"
+            manifest.write_text(json.dumps({"name": "com.tl.unrelated"}))
+            config = {"TL_UNITY_STUDIO": str(studio), "TL_UNITY_GRAPHICS": "0"}
+            result, calls, _ = self._run_runner(tmp, config)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("com.iafahim.studio.editor", result.stderr)
+            self.assertFalse(calls)
+            manifest.write_text(json.dumps({"name": "com.iafahim.studio.editor"}))
+            assembly.write_text(json.dumps({"name": "Studio.Authoring.Editor"}))
+            result, calls, root = self._run_runner(tmp, config)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            project = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual("file:" + studio.as_posix(), project["dependencies"]["com.iafahim.studio.editor"])
+            self.assertNotIn("com.iafahim.studio.editor", project["testables"])
+
     def test_split_with_display_runs_all_five_phases_zero_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
             result, calls, root = self._run_runner(tmp, {"TL_UNITY_PACKS": "1", "TL_UNITY_UI": "1", "DISPLAY": ":0"})
@@ -420,6 +440,7 @@ class RunnerScriptTests(unittest.TestCase):
             primary_manifest = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))
             primary = primary_manifest["dependencies"]
             packs = json.loads((root / "probe-packs/Packages/manifest.json").read_text(encoding="utf-8"))["dependencies"]
+            self.assertNotIn("com.iafahim.studio.editor", primary)
             self.assertIn("com.tl.pack.stats", primary)
             self.assertIn("com.tl.pack.inventory", primary)
             self.assertIn("com.tl.unity.ui", primary)
