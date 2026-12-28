@@ -171,7 +171,7 @@ Both Unity packages use [Tl playback](https://github.com/IAFahim/tl/tree/main/un
 Add these three lines to `dependencies` in your project's `Packages/manifest.json`:
 
 ```json
-"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#ff26e6f89f879415d17ca84bdc33b991b2818621",
+"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#52f4c7ee8820c4b4d62399695e9f2ef667f95ec6",
 "com.tl.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main",
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
