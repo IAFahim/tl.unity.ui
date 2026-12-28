@@ -129,9 +129,6 @@ namespace TlUi
         readonly List<EventRecipient> _eventRecipients = new List<EventRecipient>(4);
         readonly List<BindingInfo> _bindingScratch = new List<BindingInfo>();
         readonly List<ListState> _lists = new List<ListState>();
-        Action<VisualTreeAsset, VisualElement, string> _warnTemplate;
-        UiView View => new UiView(ClassSlots, TextSlots, TemplateSlots, _revealPrefixes, _warnTemplate ??= WarnAboutTargetsInside);
-
         readonly Dictionary<string, string[]> _revealPrefixes = new Dictionary<string, string[]>();
         readonly ElementClasses _classes = new ElementClasses();
         readonly HashSet<VisualTreeAsset> _templatesWarnedAbout = new HashSet<VisualTreeAsset>();
@@ -164,6 +161,9 @@ namespace TlUi
         bool _listsWaitForTargetNames;
         UiInputState _shownInput;
         Entity _inputHost;
+
+        Action<VisualTreeAsset, VisualElement, string> _warnTemplate;
+        UiView View => new UiView(ClassSlots, TextSlots, TemplateSlots, _revealPrefixes, _warnTemplate ??= WarnAboutTargetsInside);
 
         public World BoundWorld => _boundWorld;
 
@@ -1113,6 +1113,10 @@ namespace TlUi
             return total;
         }
 
+        void ApplyLook(UiElementState state, in UiLook look) => View.ApplyLook(state, look);
+
+        void ApplyChannelLook(UiElementState state, in UiChannelLook look) => View.ApplyChannelLook(state, look);
+
         void ApplySwitches(in UiSwitches latest)
         {
             var touchedIds = _applyEverything ? ulong.MaxValue : UiRules.TouchedIds(_shownSwitches, latest);
@@ -1124,10 +1128,13 @@ namespace TlUi
                     continue;
                 var look = UiRules.LookOf(latest, state.Ids);
                 if (_applyEverything || !look.Equals(state.ShownLook))
-                    View.ApplyLook(state, look);
+                    ApplyLook(state, look);
             }
             _shownSwitches = latest;
         }
+
+        static UiChannelLook ChannelLookOf(UiElementState state, in UiChannels channels)
+            => UiView.ChannelLookOf(state.Ids, channels);
 
         void ApplyChannels(in UiChannels latest)
         {
@@ -1138,9 +1145,9 @@ namespace TlUi
             {
                 if ((state.Ids & touchedIds) == 0)
                     continue;
-                var look = UiView.ChannelLookOf(state.Ids, latest);
+                var look = ChannelLookOf(state, latest);
                 if (_applyEverything || !look.Equals(state.ShownChannels))
-                    View.ApplyChannelLook(state, look);
+                    ApplyChannelLook(state, look);
             }
             _shownChannels = latest;
         }
