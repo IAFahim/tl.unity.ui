@@ -95,13 +95,17 @@ prepare_probe() {
   local -a manifests=()
   case "$probe_packs" in
     0) ;;
-    1) manifests+=("$root"/packs/*/package.json) ;;
-    ui) manifests+=("$root"/packs/Stats/package.json "$root"/packs/Inventory/package.json) ;;
+    1)
+      [ -f "$root/packs/Motion/package.json" ] || { echo "Initialize external/tl-kinds/packs/Motion with git submodule update --init --recursive" >&2; exit 1; }
+      manifests+=("$root"/packs/Motion/package.json "$root"/demos/shared/{Stats,Inventory}/package.json)
+      ;;
+    ui) manifests+=("$root"/demos/shared/{Stats,Inventory}/package.json) ;;
   esac
   if [ "$probe_ui" = 1 ]; then
     manifests+=("$ui_root"/com.tl.ui/package.json "$ui_root"/com.tl.unity.ui/package.json)
   fi
   for manifest in "${manifests[@]}"; do
+    [ -f "$manifest" ] || { echo "Missing package manifest: $manifest" >&2; exit 1; }
     name="$(sed -n 's/.*"name": *"\([^"]*\)".*/\1/p' "$manifest" | head -1)"
     packages="$packages    \"$name\": \"file:$(native "$(dirname "$manifest")")\","$'\n'
     testables="$testables, \"$name\""
@@ -349,16 +353,7 @@ for mode in "$@"; do
       run_tests "$probe" EditMode EditModeGraphics 0 0 graphics 1 -assemblyNames "Tl.Unity.Record.Tests"
     fi
     if [ "$split_packs" = 1 ]; then
-      pack_assemblies=""
-      while IFS= read -r asmdef; do
-        stem="$(basename "$asmdef" .asmdef)"
-        if [ -n "$pack_assemblies" ]; then
-          pack_assemblies="$pack_assemblies;$stem"
-        else
-          pack_assemblies="$stem"
-        fi
-      done < <(printf '%s\n' "$root"/packs/*/Tests/*.asmdef | LC_ALL=C sort)
-      pack_assemblies="$pack_assemblies;Tl.Unity.Packs.Tests"
+      pack_assemblies='Tl.Pack.Inventory.Tests;Tl.Pack.Stats.Tests;Tl.Pack.Motion.Tests;Tl.Unity.Pack.Motion.Tests;Tl.Unity.Packs.Tests'
       run_tests "$packs_probe" EditMode EditModePacks 0 1 packs 0 -assemblyNames "$pack_assemblies"
     fi
   elif [ "$mode" = PlayMode ]; then

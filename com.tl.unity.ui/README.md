@@ -13,14 +13,14 @@ The clips and their rules are engine-free and live in `com.tl.ui`; this package 
 This package and `com.tl.ui` come from [tl.unity.ui](https://github.com/IAFahim/tl.unity.ui). Playback, `com.tl.unity`, comes from [tl](https://github.com/IAFahim/tl). Add all three to `dependencies` in `Packages/manifest.json`:
 
 ```json
-"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#main",
+"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#ff26e6f89f879415d17ca84bdc33b991b2818621",
 "com.tl.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main",
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
 
 To see the enemies in the **Inventory** sample, use a URP project and also add `"com.unity.entities.graphics": "7.0.0"`. `com.tl.unity` does not install it.
 
-Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set TL_UNITY_PACKS=ui for Stats and Inventory.
+Use `file:` paths for both UI packages and playback in `external/tl-kinds/unity/com.tl.unity` after cloning with submodules. Run `bash eng/unity/test-com-tl-unity.sh` from the UI root with UNITY pointing to the editor. Set `TL_UNITY_PACKS=ui` for Stats and Inventory from `demos/shared`. Set `TL_UNITY_PACKS=1` to include the Motion submodule in the full test run. Use `git submodule update --init --recursive` to populate the pinned sources. The Force demo ships in `com.tl.unity` as a sample.
 
 ## Set up a screen
 
@@ -239,7 +239,7 @@ To let UI Builder list the fields while you design, set `data-source-type` on th
 
 UI Builder uses it only as a hint; at run time the script's data source wins. Do the same on a row template's root with the buffer element type. The Hud sample shows a hand and a backpack this way.
 
-**Ready views for the Tl packs.** When the project has [`com.tl.pack.stats`](https://github.com/IAFahim/tl/tree/main/packs/Stats) or [`com.tl.pack.inventory`](https://github.com/IAFahim/tl/tree/main/packs/Inventory), two views show those packs with no code. Add one to the screen (**Add Component > Tl UI**), then drag it into the Tl UI Panel's **Data Source**, or set its **Panel** and **Container Id** to fill one element.
+**Ready views for the Tl packs.** When the project has [`com.tl.pack.stats`](https://github.com/IAFahim/tl/tree/main/demos/shared/Stats) or [`com.tl.pack.inventory`](https://github.com/IAFahim/tl/tree/main/demos/shared/Inventory), two views show those packs with no code. Add one to the screen (**Add Component > Tl UI**), then drag it into the Tl UI Panel's **Data Source**, or set its **Panel** and **Container Id** to fill one element.
 
 | View | Shows | Names to bind |
 |---|---|---|

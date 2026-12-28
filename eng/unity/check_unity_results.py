@@ -7,11 +7,7 @@ from pathlib import Path
 GRAPHICS_TEST = "Tl.Unity.Record.Tests.TlFrameRecorderTests.RecordsByteIdenticalPicturesAcrossTwoRunsWithGraphics"
 RECORD_CORE_TEST = "Tl.Unity.Record.Tests.TlFrameRecorderTests.RecordsTicksAndPositionsDeterministicallyAndWarnsWithoutGraphics"
 GRAPHICS_REASON = "Requires a real graphics device"
-PACKS_DIR = Path(__file__).resolve().parents[2] / "external/tl-kinds/packs"
-
-
-def _pack_stems():
-    return [assembly.stem for assembly in sorted(PACKS_DIR.glob("*/Tests/*.asmdef"))]
+EDITOR_PACKS = ("Tl.Pack.Inventory.Tests", "Tl.Pack.Stats.Tests", "Tl.Pack.Motion.Tests", "TlPacks.Motion.Tests")
 
 
 def _check_summary(report, cases, mode):
@@ -35,7 +31,7 @@ def _require_prefix(passed, prefix, label):
 
 
 def _require_packs(passed):
-    for stem in _pack_stems():
+    for stem in EDITOR_PACKS:
         _require_prefix(passed, stem + ".", stem)
     _require_prefix(passed, "TlPacks.Tests.", "Tl.Unity.Packs.Tests")
 
@@ -109,6 +105,7 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
                 _require_prefix(passed, "TlUiPackage.EditorTests.", "TlUiPackage.EditorTests.")
                 _require_prefix(passed, "TlUiPackage.EditorTests.TlUiDesignerFlowTests.", "TlUiDesignerFlowTests")
                 _require_prefix(passed, "TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJson", "TlUiDesignerHelpersTests.SceneJson")
+                _require_prefix(passed, "TlUi.Tests.TlUiScreenBindingTests.", "Tl.Ui.Director.Editor.Tests")
         else:
             raise ValueError(f"Unsupported EditMode scope: {scope}")
     elif mode == "PlayMode":
@@ -118,6 +115,7 @@ def check(report, mode, ui, packs, scope="all", graphics=False, log_text=None):
             views_passed = any(name.startswith(pack_prefix) for name in passed)
             if not regular_passed:
                 raise ValueError("PlayMode reported no passing TlUiPackage.Tests. tests")
+            _require_prefix(passed, "TlUi.Tests.TlUiDirectorTests.", "Tl.Ui.Director.Tests")
             if packs != "0" and not views_passed:
                 raise ValueError("PlayMode reported no passing UI pack tests")
         else:
