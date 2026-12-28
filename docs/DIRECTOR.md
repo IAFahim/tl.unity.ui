@@ -28,9 +28,22 @@ Add `com.tl.ui` to `testables`. Run Edit Mode assembly `Tl.Ui.Director.Editor.Te
 
 ## Run the mixed package suite
 
-From a checkout with recursive submodules, set `UNITY` to the Editor executable. Set `TL_UNITY_PACKS=1` for Motion and the two shared UI demos. The pinned TL package includes two Editor tests for Studio JSON export. To run those tests, set `TL_UNITY_STUDIO` to the local folder containing the Studio Authoring package manifest and its Editor assembly. The standalone UI host works without Studio. A full run treats ignored adapter tests as failures.
+From a checkout with recursive submodules, set `UNITY` to the Editor executable. Set `TL_UNITY_PACKS=1` for Motion and the two shared UI demos. The pinned TL package includes two Editor tests for Studio JSON export. To run those tests, set `TL_UNITY_STUDIO` to the local folder containing the Studio Authoring package manifest and its Editor assembly. The standalone UI host works without Studio.
 
 ```bash
 export TL_UNITY_STUDIO="/path/to/Studio/Packages/com.iafahim.studio.editor"
 TL_UNITY_UI=1 TL_UNITY_PACKS=1 bash eng/unity/test-com-tl-unity.sh EditMode PlayMode
 ```
+
+### Report coverage by host
+
+The package runner installs Entities. The main Edit Mode report keeps the original counts and prints each deferred test with its exact name and reason. Full coverage requires a separate passing report for each gap.
+
+| Test method | Required host |
+|---|---|
+| `StudioWritesSelectedHierarchyTimelines` | Studio Authoring installed in a GameObject project without Entities |
+| `ProjectRateScratchReimportsAndRebakesAnExistingPlayable` | An empty disposable project with `-tlRateScratch`, no existing TL settings or Timeline assets |
+| `RecordsByteIdenticalPicturesAcrossTwoRunsWithGraphics` | A real graphics device and render pipeline. Use `TL_UNITY_GRAPHICS=1` for the dedicated graphics run |
+| `TimelineMenuAndStudioWritePortableClipsAndMarkers` | Studio Authoring installed. The runner requires this test to pass when `TL_UNITY_STUDIO` is set |
+
+The checker matches the full NUnit name and exact skip message. Other skips, failures and inconclusive results fail validation. Keep the separate reports alongside the main XML. A failed companion run cannot establish coverage.

@@ -13,7 +13,10 @@ ENG_DIR = Path(__file__).resolve().parent
 REPO_ROOT = ENG_DIR.parents[1]
 RUNNER = ENG_DIR / "test-com-tl-unity.sh"
 sys.path.insert(0, str(ENG_DIR))
-from check_unity_results import GRAPHICS_REASON, GRAPHICS_TEST, RECORD_CORE_TEST, check
+from check_unity_results import (
+    GRAPHICS_REASON, GRAPHICS_TEST, HIERARCHY_REASON, HIERARCHY_TEST, RECORD_CORE_TEST,
+    SCRATCH_REASON, SCRATCH_TEST, STUDIO_REASON, STUDIO_TEST, check,
+)
 
 
 PACK_TESTS = ("Tl.Pack.Inventory.Tests", "Tl.Pack.Stats.Tests", "Tl.Pack.Motion.Tests", "TlPacks.Motion.Tests")
@@ -202,6 +205,8 @@ def build_cases():
             cases.append({DIRECTOR_EDIT!r})
             cases.append(("TlUiPackage.EditorTests.TlUiDesignerFlowTests.Run", "Passed", None))
             cases.append(("TlUiPackage.EditorTests.TlUiDesignerHelpersTests.SceneJsonKeepsBindings", "Passed", None))
+        if "com.iafahim.studio.editor" in deps:
+            cases.append(({STUDIO_TEST!r}, "Passed", None))
         if fault == "unexpected_skip":
             cases.append(("Tl.Unity.Tests.Core.Unexpected", "Skipped", "unexpected"))
         return cases
@@ -314,6 +319,22 @@ class CheckUnityResultsTests(unittest.TestCase):
         cases.append(("Tl.Unity.Tracks.Tests.TlTimelineTests.Skip", "Skipped", "This project has more kinds than Tl allows"))
         with self.assertRaisesRegex(ValueError, "64-kind"):
             check(_make_report(cases), "EditMode", True, "0")
+
+    def test_exact_host_gaps_are_reported_and_never_counted_as_passes(self):
+        for name, reason in ((HIERARCHY_TEST, HIERARCHY_REASON), (SCRATCH_TEST, SCRATCH_REASON), (STUDIO_TEST, STUDIO_REASON)):
+            cases = _core_edit_cases(include_record=False) + [(name, "Skipped", reason)]
+            self.assertEqual({name: reason}, check(_make_report(cases), "EditMode", True, "0", scope="core", mixed_host=True))
+            for bad in [(name + "Extra", reason), (name, reason + " extra"), (name, "")]:
+                with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
+                    check(_make_report(_core_edit_cases(include_record=False) + [(bad[0], "Skipped", bad[1])]), "EditMode", True, "0", scope="core", mixed_host=True)
+            for mode, scope, mixed in [("EditMode", "core", False), ("EditMode", "packs", True), ("PlayMode", "ui", True)]:
+                with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):
+                    check(_make_report(cases), mode, True, "0", scope=scope, mixed_host=mixed)
+        for extra in [[], [(STUDIO_TEST, "Skipped", STUDIO_REASON)], [(STUDIO_TEST, "Failed", None)]]:
+            with self.assertRaises(ValueError):
+                check(_make_report(_core_edit_cases() + extra), "EditMode", True, "0", mixed_host=True, studio=True)
+        cases = _core_edit_cases(skip_graphics=True) + [(STUDIO_TEST, "Passed", None), (HIERARCHY_TEST, "Skipped", HIERARCHY_REASON), (SCRATCH_TEST, "Skipped", SCRATCH_REASON)]
+        self.assertEqual(3, len(check(_make_report(cases), "EditMode", True, "0", mixed_host=True, studio=True)))
 
     def test_rejects_disallowed_skips_and_graphics_skip_when_enabled(self):
         with self.assertRaisesRegex(ValueError, "unexpectedly skipped"):

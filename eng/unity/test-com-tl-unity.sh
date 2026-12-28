@@ -313,7 +313,11 @@ run_tests() {
   total="$(attr total)"; passed="$(attr passed)"; failed="$(attr failed)"; skipped="$(attr skipped)"
   echo "$report exit=$code errorCS=${errors:-0} errorBC=${burst:-0} ownWarn=${own_warnings:-0} total=$total passed=$passed failed=$failed skipped=$skipped"
   if [ "$total" -gt 0 ]; then
-    if "$python" "$ui_root/eng/unity/check_unity_results.py" "$xml" "$mode" "$ui_flag" "$packs_flag" --scope "$scope" --graphics "$use_graphics" --log "$log"; then
+    local context=(--mixed-host)
+    if [ -n "$studio" ]; then
+      context+=(--studio)
+    fi
+    if "$python" "$ui_root/eng/unity/check_unity_results.py" "$xml" "$mode" "$ui_flag" "$packs_flag" "${context[@]}" --scope "$scope" --graphics "$use_graphics" --log "$log"; then
       check_ok=1
     fi
   fi
