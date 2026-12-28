@@ -11,7 +11,6 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Playables;
-using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.Timeline;
 using UnityEngine.UIElements;
@@ -24,11 +23,7 @@ namespace TlUi.Tests
         public IEnumerator InspectorBindingsSurviveSceneReloadAndDriveTheSavedPanel()
         {
             var folder = "Assets/UI-" + Guid.NewGuid().ToString("N");
-            var previous = SceneManager.GetActiveScene();
-            var replaceEmpty = string.IsNullOrEmpty(previous.path) && previous.rootCount == 0;
-            var mode = replaceEmpty ? NewSceneMode.Single : NewSceneMode.Additive;
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, mode);
-            SceneManager.SetActiveScene(scene);
+            var scene = EditorSceneManager.NewPreviewScene();
             try
             {
                 AssetDatabase.CreateFolder("Assets", Path.GetFileName(folder));
@@ -52,10 +47,10 @@ namespace TlUi.Tests
                 EditorUtility.SetDirty(asset);
                 EditorUtility.SetDirty(track);
                 EditorUtility.SetDirty(timeline);
-                var source = new GameObject("Source").AddComponent<PlayableDirector>();
+                var source = ObjectFactory.CreateGameObject(scene, HideFlags.None, "Source", typeof(PlayableDirector)).GetComponent<PlayableDirector>();
                 source.playOnAwake = false;
                 source.playableAsset = timeline;
-                var actor = new GameObject("Screen");
+                var actor = ObjectFactory.CreateGameObject(scene, HideFlags.None, "Screen");
                 var panel = actor.AddComponent<PanelRenderer>();
                 panel.panelSettings = settings;
                 panel.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(uxml);
@@ -64,12 +59,12 @@ namespace TlUi.Tests
                 screen.TextSlots.Add("running");
                 TlUiScreenEditor.Bind(source, track, screen);
                 TlUiScreenEditor.Bind(source, track, screen);
-                AssetDatabase.SaveAssets();
+                AssetDatabase.SaveAssetIfDirty(settings);
+                AssetDatabase.SaveAssetIfDirty(timeline);
                 var path = folder + "/Screen.unity";
                 Assert.IsTrue(EditorSceneManager.SaveScene(scene, path));
-                if (!replaceEmpty)
-                    EditorSceneManager.CloseScene(scene, true);
-                scene = EditorSceneManager.OpenScene(path, replaceEmpty ? OpenSceneMode.Single : OpenSceneMode.Additive);
+                EditorSceneManager.ClosePreviewScene(scene);
+                scene = EditorSceneManager.OpenPreviewScene(path);
                 var root = scene.GetRootGameObjects().Single(item => item.name == "Source");
                 var reopened = root.GetComponent<PlayableDirector>();
                 var saved = (TimelineAsset)reopened.playableAsset;
@@ -96,12 +91,8 @@ namespace TlUi.Tests
             }
             finally
             {
-                if (previous.IsValid() && previous.isLoaded)
-                    SceneManager.SetActiveScene(previous);
-                if (replaceEmpty)
-                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                else if (scene.IsValid() && scene.isLoaded)
-                    EditorSceneManager.CloseScene(scene, true);
+                if (scene.IsValid() && scene.isLoaded)
+                    EditorSceneManager.ClosePreviewScene(scene);
                 AssetDatabase.DeleteAsset(folder);
             }
         }

@@ -2,6 +2,8 @@
 
 UI Toolkit screens driven by [Tl](https://github.com/IAFahim/tl) timelines and Unity ECS. Built for Unity 7 (`7000.0.0a22` or newer).
 
+For ordinary GameObjects, [bind a UI Toolkit screen to Tl Director](docs/DIRECTOR.md). Install `com.tl.ui` with Tl playback to apply clips directly to named elements on the panel. Use the ECS setup below for screens driven by data from Burst systems.
+
 You make the screen the usual UI Toolkit way, with UXML, USS and UI Builder. Then three things drive it:
 
 - **Timelines move the screen.** Show, hide, add a class, animate a value or type out text, all from clips in Unity's Timeline window.
