@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.ComponentModel;
 using NUnit.Framework;
 using Tl.Generated;
 using Tl.Ui;
@@ -9,6 +11,7 @@ using Tl.Unity;
 using TlUi.Editor;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditor.Timeline;
 using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.TestTools;
@@ -19,6 +22,53 @@ namespace TlUi.Tests
 {
     public sealed class TlUiScreenBindingTests
     {
+        [Test]
+        public void ElevenVisibleTimelineMenuEntriesCreateTheExpectedTrackAndClip()
+        {
+            var editor = typeof(TimelineEditor).Assembly;
+            var types = editor.GetType("UnityEditor.Timeline.TypeUtility", true);
+            var flags = BindingFlags.Public | BindingFlags.Static;
+            var tracks = (System.Collections.Generic.IEnumerable<Type>)types.GetMethod("AllTrackTypes", flags).Invoke(null, null);
+            var hidden = types.GetMethod("IsHiddenInMenu", flags, null, new[] { typeof(Type) }, null);
+            var create = editor.GetType("UnityEditor.Timeline.TimelineHelpers", true).GetMethod("CreateTrack", flags, null,
+                new[] { typeof(TimelineAsset), typeof(Type), typeof(TrackAsset), typeof(string) }, null);
+            var visible = tracks.Where(type => !(bool)hidden.Invoke(null, new object[] { type })).ToArray();
+            var expected = new (string Menu, Type Clip)[]
+            {
+                ("UI/Show", typeof(Tl_Ui_ShowClip_TlData)),
+                ("UI/Hide", typeof(Tl_Ui_HideClip_TlData)),
+                ("UI/Enable", typeof(Tl_Ui_EnableClip_TlData)),
+                ("UI/Disable", typeof(Tl_Ui_DisableClip_TlData)),
+                ("UI/Add Class", typeof(Tl_Ui_AddClassClip_TlData)),
+                ("UI/Remove Class", typeof(Tl_Ui_RemoveClassClip_TlData)),
+                ("UI/Attach", typeof(Tl_Ui_AttachClip_TlData)),
+                ("UI/Animate", typeof(Tl_Ui_AnimateClip_TlData)),
+                ("UI/Text", typeof(Tl_Ui_TextClip_TlData)),
+                ("UI/Signal", typeof(Tl_Ui_SignalClip_TlData)),
+                ("UI/Focus", typeof(Tl_Ui_FocusClip_TlData)),
+            };
+            Assert.AreEqual(11, expected.Length);
+            foreach (var entry in expected)
+            {
+                var option = visible.SingleOrDefault(type => type.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName == entry.Menu);
+                Assert.IsNotNull(option, entry.Menu + " missing from Timeline +. Let the generated menu scripts recompile before testing.");
+                var timeline = ScriptableObject.CreateInstance<TimelineAsset>();
+                try
+                {
+                    create.Invoke(null, new object[] { timeline, option, null, null });
+                    var track = timeline.GetRootTracks().Single() as TlTrack;
+                    Assert.IsNotNull(track, entry.Menu);
+                    Assert.AreEqual(entry.Clip, track.Template.GetType());
+                    var clip = track.CreateClip<TlClip>();
+                    Assert.AreEqual(entry.Clip, ((TlClip)clip.asset).Data.GetType());
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(timeline);
+                }
+            }
+        }
+
         [UnityTest]
         public IEnumerator InspectorBindingsSurvivePrefabReloadAndDriveTheSavedPanel()
         {
@@ -44,7 +94,7 @@ namespace TlUi.Tests
                 clip.start = 0;
                 clip.duration = 1;
                 var asset = (TlClip)clip.asset;
-                asset.Data = new Tl_Ui_TextClip_TlData { Target = new UiTargetRef { Id = 1 }, Text = new UiTextRef { Slot = 0 } };
+                asset.Data = new Tl_Ui_TextClip_TlData { Target = new UiTargetRef { Id = 0 }, Text = new UiTextRef { Slot = 0 } };
                 EditorUtility.SetDirty(asset);
                 EditorUtility.SetDirty(track);
                 EditorUtility.SetDirty(timeline);
@@ -61,6 +111,8 @@ namespace TlUi.Tests
                 screen.TextSlots.Add("running");
                 TlUiScreenEditor.Bind(source, track, screen);
                 TlUiScreenEditor.Bind(source, track, screen);
+                Assert.IsTrue(TlUiScreenTargetAction.Assign(source, new[] { clip }, 1));
+                Assert.AreEqual(1, ((Tl_Ui_TextClip_TlData)asset.Data).Target.Id);
                 AssetDatabase.SaveAssetIfDirty(settings);
                 AssetDatabase.SaveAssetIfDirty(timeline);
                 var path = folder + "/Screen.prefab";
