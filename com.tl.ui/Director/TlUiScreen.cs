@@ -154,8 +154,9 @@ namespace TlUi
                 return;
             if (Root != null && !resolved)
                 ResolveTargets();
+            UiChannelKind.Combine(ref feed, ends);
             UiChannelKind.Apply(feed, ref channels);
-            feed = ends;
+            feed = default;
             ends = default;
             var view = View;
             foreach (var state in elements)

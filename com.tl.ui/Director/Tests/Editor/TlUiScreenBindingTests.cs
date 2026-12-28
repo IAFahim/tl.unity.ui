@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
@@ -11,6 +12,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Playables;
 using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
 using UnityEngine.Timeline;
 using UnityEngine.UIElements;
 
@@ -18,12 +20,14 @@ namespace TlUi.Tests
 {
     public sealed class TlUiScreenBindingTests
     {
-        [Test]
-        public void InspectorBindingsSurviveSceneReloadAndDriveTheSavedPanel()
+        [UnityTest]
+        public IEnumerator InspectorBindingsSurviveSceneReloadAndDriveTheSavedPanel()
         {
             var folder = "Assets/UI-" + Guid.NewGuid().ToString("N");
             var previous = SceneManager.GetActiveScene();
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
+            var replaceEmpty = string.IsNullOrEmpty(previous.path) && previous.rootCount == 0;
+            var mode = replaceEmpty ? NewSceneMode.Single : NewSceneMode.Additive;
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, mode);
             SceneManager.SetActiveScene(scene);
             try
             {
@@ -63,8 +67,9 @@ namespace TlUi.Tests
                 AssetDatabase.SaveAssets();
                 var path = folder + "/Screen.unity";
                 Assert.IsTrue(EditorSceneManager.SaveScene(scene, path));
-                EditorSceneManager.CloseScene(scene, true);
-                scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                if (!replaceEmpty)
+                    EditorSceneManager.CloseScene(scene, true);
+                scene = EditorSceneManager.OpenScene(path, replaceEmpty ? OpenSceneMode.Single : OpenSceneMode.Additive);
                 var root = scene.GetRootGameObjects().Single(item => item.name == "Source");
                 var reopened = root.GetComponent<PlayableDirector>();
                 var saved = (TimelineAsset)reopened.playableAsset;
@@ -78,6 +83,10 @@ namespace TlUi.Tests
                 Assert.AreEqual("running", restored.TextSlots[0]);
                 var renderer = restored.GetComponent<PanelRenderer>();
                 Assert.AreEqual(uxml, AssetDatabase.GetAssetPath(renderer.visualTreeAsset));
+                var deadline = EditorApplication.timeSinceStartup + 5;
+                while (restored.Root == null && EditorApplication.timeSinceStartup < deadline)
+                    yield return null;
+                Assert.IsNotNull(restored.Root);
                 var host = root.GetComponent<TlDirector>();
                 host.Seek(0.25);
                 Assert.That(host.BindingError, Is.Null.Or.Empty);
@@ -89,7 +98,9 @@ namespace TlUi.Tests
             {
                 if (previous.IsValid() && previous.isLoaded)
                     SceneManager.SetActiveScene(previous);
-                if (scene.IsValid() && scene.isLoaded)
+                if (replaceEmpty)
+                    EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                else if (scene.IsValid() && scene.isLoaded)
                     EditorSceneManager.CloseScene(scene, true);
                 AssetDatabase.DeleteAsset(folder);
             }
