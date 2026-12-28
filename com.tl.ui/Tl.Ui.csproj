@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests~/**" />
+    <Compile Remove="Director/**" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="$(TlRoot)src\Tl.Core\Tl.Core.csproj" />

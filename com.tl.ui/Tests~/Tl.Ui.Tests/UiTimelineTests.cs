@@ -48,6 +48,7 @@ public sealed class UiTimelineTests
                 TrackOf(10, 20, new AddClassClip { Target = Target(2), Class = new UiClassRef { Slot = 3 } }),
                 TrackOf(15, 25, new RemoveClassClip { Target = Target(2), Class = new UiClassRef { Slot = 3 } }),
                 TrackOf(20, 70, new DisableClip { Target = Target(4) }),
+                TrackOf(10, 20, new EnableClip { Target = Target(8) }),
                 TrackOf(50, 60, new EnableClip { Target = Target(4) }),
                 TrackOf(70, 80, new AttachClip { Target = Target(5), Template = new UiTemplateRef { Slot = 1 } }),
                 TrackOf(0, 60, FadeInAndHold),
@@ -119,6 +120,46 @@ public sealed class UiTimelineTests
             records.Add(new TickRecord(step - 1, switchColumn[0], channelColumn[0], signalCodes, focusIds));
         }
         return records;
+    }
+
+    [Fact]
+    public void PortableScreenVector()
+    {
+        var records = PlayBasics(TimelineTicks, 0, out _);
+        var frames = records.Select(record =>
+        {
+            var panel = UiRules.LookOf(record.Switches, 1);
+            var card = UiRules.LookOf(record.Switches, 4);
+            var button = UiRules.LookOf(record.Switches, 16);
+            var slot = UiRules.LookOf(record.Switches, 32);
+            TryRead(record.Channels, UiChannelKey.Of(FadeInAndHold.Target, UiProperty.Opacity), out var alpha, out _);
+            var caption = TryRead(record.Channels, UiChannelKey.OfText(Target(5)), out var text, out _);
+            return new
+            {
+                tick = record.Tick,
+                shown = panel.Display == UiDisplay.Shown,
+                hidden = panel.Display == UiDisplay.Hidden,
+                invisible = UiRules.LookOf(record.Switches, 2).Visibility == UiVisibility.Invisible,
+                added = card.ClassIsOn(3, false),
+                removed = !card.ClassIsOn(3, true),
+                enabled = UiRules.LookOf(record.Switches, 256).IsUsable(false),
+                disabled = !button.IsUsable(true),
+                attached = slot.TemplateIsAttached(1),
+                opacity = alpha,
+                label = caption ? (int)text : -1,
+                signal = record.SignalCodes.SingleOrDefault(),
+                focus = record.FocusIds.SingleOrDefault()
+            };
+        }).ToArray();
+        Assert.True(frames[17].enabled);
+        Assert.True(frames[17].removed);
+        Assert.True(frames[55].disabled);
+        Assert.Equal(7, frames[45].signal);
+        Assert.Equal(3, frames[50].focus);
+        Assert.Equal(1f, frames[119].opacity);
+        var path = Environment.GetEnvironmentVariable("TL_UI_VECTOR");
+        if (!string.IsNullOrEmpty(path))
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new { frames }));
     }
 
     [Fact]
