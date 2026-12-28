@@ -131,17 +131,39 @@ namespace TlUi
             ClearScreen();
         }
 
-        internal void ClearScreen()
+        internal void ClearScreen(bool preserveHeldChannels = false)
         {
             revision++;
             switches = default;
             feed = default;
             ends = default;
-            channels = default;
+            if (preserveHeldChannels)
+                UiChannelKind.Idle(ref channels);
+            else
+                channels = default;
             skipThrough = -1;
             signals.Clear();
             focus.Clear();
             Restore();
+            if (preserveHeldChannels && channels.Live != 0 && isActiveAndEnabled && Root != null && !Root.resourcesReleased)
+            {
+                Collect(Root);
+                resolved = true;
+                var view = View;
+                foreach (var state in elements)
+                    if (!state.Element.resourcesReleased)
+                        ApplyChannels(state, view);
+            }
+        }
+
+        void ApplyChannels(ScreenElement state, in UiView view)
+        {
+            var values = UiView.ChannelLookOf(state.Ids, channels);
+            if (!values.Equals(state.ShownChannels))
+            {
+                view.ApplyChannelLook(state.Element, state.ShownChannels, values, state.AuthoredText, state.AuthoredValue, state.Inline);
+                state.ShownChannels = values;
+            }
         }
 
         internal void Add(in UiSwitches value) => UiIds.Merge(ref switches, value);
@@ -171,12 +193,7 @@ namespace TlUi
                     view.ApplyLook(state.Element, state.Attached, state.AuthoredEnabled, state.AuthoredClasses, look, state.Inline);
                     state.ShownLook = look;
                 }
-                var values = UiView.ChannelLookOf(state.Ids, channels);
-                if (!values.Equals(state.ShownChannels))
-                {
-                    view.ApplyChannelLook(state.Element, state.ShownChannels, values, state.AuthoredText, state.AuthoredValue, state.Inline);
-                    state.ShownChannels = values;
-                }
+                ApplyChannels(state, view);
             }
             switches = default;
             if (tick > skipThrough && Application.isPlaying)
