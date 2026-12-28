@@ -20,10 +20,11 @@ namespace TlUi.Tests
     public sealed class TlUiScreenBindingTests
     {
         [UnityTest]
-        public IEnumerator InspectorBindingsSurviveSceneReloadAndDriveTheSavedPanel()
+        public IEnumerator InspectorBindingsSurvivePrefabReloadAndDriveTheSavedPanel()
         {
             var folder = "Assets/UI-" + Guid.NewGuid().ToString("N");
             var scene = EditorSceneManager.NewPreviewScene();
+            GameObject reopenedRoot = null;
             try
             {
                 AssetDatabase.CreateFolder("Assets", Path.GetFileName(folder));
@@ -51,6 +52,7 @@ namespace TlUi.Tests
                 source.playOnAwake = false;
                 source.playableAsset = timeline;
                 var actor = ObjectFactory.CreateGameObject(scene, HideFlags.None, "Screen");
+                actor.transform.SetParent(source.transform, false);
                 var panel = actor.AddComponent<PanelRenderer>();
                 panel.panelSettings = settings;
                 panel.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(uxml);
@@ -61,15 +63,14 @@ namespace TlUi.Tests
                 TlUiScreenEditor.Bind(source, track, screen);
                 AssetDatabase.SaveAssetIfDirty(settings);
                 AssetDatabase.SaveAssetIfDirty(timeline);
-                var path = folder + "/Screen.unity";
-                Assert.IsTrue(EditorSceneManager.SaveScene(scene, path));
+                var path = folder + "/Screen.prefab";
+                Assert.IsNotNull(PrefabUtility.SaveAsPrefabAsset(source.gameObject, path));
                 EditorSceneManager.ClosePreviewScene(scene);
-                scene = EditorSceneManager.OpenPreviewScene(path);
-                var root = scene.GetRootGameObjects().Single(item => item.name == "Source");
-                var reopened = root.GetComponent<PlayableDirector>();
+                reopenedRoot = PrefabUtility.LoadPrefabContents(path);
+                var reopened = reopenedRoot.GetComponent<PlayableDirector>();
                 var saved = (TimelineAsset)reopened.playableAsset;
                 var savedTrack = saved.GetOutputTracks().OfType<TlTrack>().Single();
-                var destination = scene.GetRootGameObjects().Single(item => item.name == "Screen");
+                var destination = reopenedRoot.transform.Find("Screen").gameObject;
                 Assert.AreSame(destination, reopened.GetGenericBinding(savedTrack));
                 Assert.AreEqual(1, destination.GetComponents<TlBinding>().Length);
                 Assert.IsNotNull(destination.GetComponent<TlUiText>());
@@ -82,7 +83,7 @@ namespace TlUi.Tests
                 while (restored.Root == null && EditorApplication.timeSinceStartup < deadline)
                     yield return null;
                 Assert.IsNotNull(restored.Root);
-                var host = root.GetComponent<TlDirector>();
+                var host = reopenedRoot.GetComponent<TlDirector>();
                 host.Seek(0.25);
                 Assert.That(host.BindingError, Is.Null.Or.Empty);
                 Assert.AreEqual("running", restored.Root.Q<Label>("status").text);
@@ -91,6 +92,8 @@ namespace TlUi.Tests
             }
             finally
             {
+                if (reopenedRoot != null)
+                    PrefabUtility.UnloadPrefabContents(reopenedRoot);
                 if (scene.IsValid() && scene.isLoaded)
                     EditorSceneManager.ClosePreviewScene(scene);
                 AssetDatabase.DeleteAsset(folder);
