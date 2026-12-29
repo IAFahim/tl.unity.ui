@@ -368,6 +368,86 @@ public sealed class UiTimelineTests
     }
 
     [Fact]
+    public void AnimateFiniteOppositeEndpointsStayFiniteAtNormalizedInteriorWeights()
+    {
+        var largest = float.MaxValue;
+        var pairs = new[]
+        {
+            (largest, -largest), (-largest, largest),
+            (largest, -largest * .5f), (-largest, largest * .5f)
+        };
+        var weights = new[] { float.Epsilon, .25f, .5f, .75f, MathF.BitDecrement(1f) };
+        var checkedFeeds = 0;
+        foreach (var (from, to) in pairs)
+        foreach (var weight in weights)
+        {
+            var clip = new AnimateClip
+            {
+                Target = Target(9), Property = UiProperty.Value,
+                From = from, To = to, Ease = TlCurve.Constant(weight), Hold = true
+            };
+            var eased = clip.Ease.Evaluate(.5f);
+            Assert.Equal(BitConverter.SingleToInt32Bits(weight), BitConverter.SingleToInt32Bits(eased));
+            Assert.True(float.IsInfinity((float)((double)to - from)));
+            var expected = (float)((1d - eased) * from + (double)eased * to);
+            if (from == -to && (eased == .25f || eased == .5f || eased == .75f))
+            {
+                var simple = eased == .25f ? from * .5f : eased == .75f ? to * .5f : 0f;
+                Assert.Equal(BitConverter.SingleToInt32Bits(simple), BitConverter.SingleToInt32Bits(expected));
+            }
+            Assert.True(float.IsFinite(expected));
+            foreach (var flags in new[] { FrameFlags.None, FrameFlags.Reverse })
+            {
+                var frame = new TlFrame<AnimateClip>(
+                    new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 30, 60, 30, 0, flags));
+                var feed = AnimateTrack.MoveThePropertyFromFromToTo(frame);
+                Assert.Equal((ushort)1, feed.Fed);
+                Assert.Equal((ushort)1, feed.Holds);
+                Assert.Equal(UiChannelKey.Of(clip.Target, clip.Property), feed.Keys.Get(0));
+                var actual = feed.Values.Get(0);
+                Assert.True(float.IsFinite(actual));
+                Assert.InRange(actual, MathF.Min(from, to), MathF.Max(from, to));
+                Assert.Equal(BitConverter.SingleToInt32Bits(expected), BitConverter.SingleToInt32Bits(actual));
+                checkedFeeds++;
+            }
+        }
+        Assert.Equal(40, checkedFeeds);
+    }
+
+    [Fact]
+    public void ExtremeOvershootAndNonfiniteEndpointsKeepTheirExistingArithmetic()
+    {
+        var pairs = new[]
+        {
+            (float.MaxValue, -float.MaxValue), (-float.MaxValue, float.MaxValue),
+            (float.PositiveInfinity, 1f), (1f, float.NegativeInfinity),
+            (float.NaN, 1f), (1f, float.NaN)
+        };
+        foreach (var (from, to) in pairs)
+        foreach (var weight in new[] { -.25f, 0f, .5f, 1f, 1.25f })
+        {
+            if (float.IsFinite(from) && float.IsFinite(to) && weight == .5f)
+                continue;
+            var clip = new AnimateClip
+            {
+                Target = Target(9), Property = UiProperty.Value,
+                From = from, To = to, Ease = TlCurve.Constant(weight), Hold = true
+            };
+            var eased = clip.Ease.Evaluate(.5f);
+            var frame = new TlFrame<AnimateClip>(
+                new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 30, 60, 30, 0, default));
+            var actual = AnimateTrack.MoveThePropertyFromFromToTo(frame).Values.Get(0);
+            var delta = (float)((double)to - from);
+            var offset = (float)((double)delta * eased);
+            var expected = eased == 0f ? from : eased == 1f ? to : (float)((double)from + offset);
+            if (float.IsNaN(expected))
+                Assert.True(float.IsNaN(actual));
+            else
+                Assert.Equal(BitConverter.SingleToInt32Bits(expected), BitConverter.SingleToInt32Bits(actual));
+        }
+    }
+
+    [Fact]
     public void ChannelKeysCarryTheTargetAndThePropertySoTwoClipsOnOneTargetDoNotCollide()
     {
         var opacity = UiChannelKey.Of(Target(9), UiProperty.Opacity);

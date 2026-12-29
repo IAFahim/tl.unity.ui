@@ -20,8 +20,15 @@ namespace Tl.Ui
             var eased = clip.Ease.Evaluate(progress);
             if (eased == 0f) return clip.From;
             if (eased == 1f) return clip.To;
-            return clip.From + (clip.To - clip.From) * eased;
+            var value = clip.From + (clip.To - clip.From) * eased;
+            return float.IsInfinity(value) ? FiniteInteriorValue(clip.From, clip.To, eased, value) : value;
         }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static float FiniteInteriorValue(float from, float to, float eased, float value)
+            => eased > 0f && eased < 1f && float.IsFinite(from) && float.IsFinite(to)
+                ? (float)((double)from + ((double)to - from) * eased)
+                : value;
 
         [Feeds(typeof(UiChannelKind))]
         public static UiChannelFeed MoveThePropertyFromFromToTo(in TlFrame<AnimateClip> frame)
