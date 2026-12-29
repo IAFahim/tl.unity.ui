@@ -16,6 +16,19 @@ namespace TlUi
         public StyleRotate Rotate;
         public StyleLength Width;
         public StyleLength Height;
+
+        public InlineStyles(VisualElement element)
+        {
+            var style = element.style;
+            Display = style.display;
+            Visibility = style.visibility;
+            Opacity = style.opacity;
+            Translate = style.translate;
+            Scale = style.scale;
+            Rotate = style.rotate;
+            Width = style.width;
+            Height = style.height;
+        }
     }
 
     internal interface IUiSurface
@@ -47,18 +60,7 @@ namespace TlUi
         public ScreenElement(VisualElement element)
         {
             Element = element;
-            var style = element.style;
-            Inline = new InlineStyles
-            {
-                Display = style.display,
-                Visibility = style.visibility,
-                Opacity = style.opacity,
-                Translate = style.translate,
-                Scale = style.scale,
-                Rotate = style.rotate,
-                Width = style.width,
-                Height = style.height
-            };
+            Inline = new InlineStyles(element);
         }
     }
 }
