@@ -140,6 +140,14 @@ namespace Tl.Ui
                 return textLength;
             return (int)(textLength * reveal + 0.5f);
         }
+
+        public static int RevealedLength(string text, float reveal)
+        {
+            var length = RevealedLength(text.Length, reveal);
+            if (length > 0 && length < text.Length && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
+                length--;
+            return length;
+        }
     }
 }
 

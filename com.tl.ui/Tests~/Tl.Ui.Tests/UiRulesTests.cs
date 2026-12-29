@@ -100,6 +100,91 @@ public sealed class UiRulesTests
         Assert.Equal(0, UiRules.RevealedLength(10, float.NegativeInfinity));
     }
 
+
+    [Theory]
+    [InlineData(0f, 0)]
+    [InlineData(0.25f, 1)]
+    [InlineData(0.5f, 1)]
+    [InlineData(0.75f, 3)]
+    [InlineData(59f / 60f, 4)]
+    [InlineData(1f, 4)]
+    public void RevealedTextNeverEndsBetweenAValidSurrogatePair(float reveal, int expected)
+    {
+        Assert.Equal(expected, UiRules.RevealedLength("A\U0001F600B", reveal));
+    }
+
+    [Fact]
+    public void TextRevealMatchesNumericLengthsForAsciiAndUnpairedSurrogates()
+    {
+        var texts = new[] { "", "a", new string('x', 47), new string('x', 257),
+            "\uD800X", "X\uDC00", "\uD800\uD800", "\uDC00\uDC00", "A\uD800B\uDC00C", "\uDC00\uD800" };
+        foreach (var text in texts)
+        {
+            for (var step = -1; step <= 257; step++)
+            {
+                var reveal = step / 256f;
+                Assert.Equal(UiRules.RevealedLength(text.Length, reveal), UiRules.RevealedLength(text, reveal));
+            }
+            foreach (var reveal in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity })
+                Assert.Equal(UiRules.RevealedLength(text.Length, reveal), UiRules.RevealedLength(text, reveal));
+        }
+
+        const string mixed = "\uDC00A\U0001F600\uD800";
+        Assert.Equal(1, UiRules.RevealedLength(mixed, 0.2f));
+        Assert.Equal(2, UiRules.RevealedLength(mixed, 0.6f));
+        Assert.Equal(4, UiRules.RevealedLength(mixed, 0.8f));
+        Assert.Equal(5, UiRules.RevealedLength(mixed, 1f));
+        Assert.Equal(0, UiRules.RevealedLength("\U00010000", 0.5f));
+        Assert.Equal(0, UiRules.RevealedLength("\U0010FFFF", 0.5f));
+    }
+
+    [Fact]
+    public void EveryRevealOfASeededValidUtf16StringKeepsItsPrefixWellFormed()
+    {
+        var random = new Random(930218);
+        for (var example = 0; example < 128; example++)
+        {
+            var builder = new System.Text.StringBuilder();
+            for (var i = 0; i < 11; i++)
+            {
+                if (random.Next(2) == 0)
+                    builder.Append((char)('a' + random.Next(26)));
+                else
+                    builder.Append(char.ConvertFromUtf32(random.Next(0x10000, 0x110000)));
+            }
+            var text = builder.ToString();
+            int previous = 0;
+            for (int step = 0; step <= 128; step++)
+            {
+                var reveal = step / 128f;
+                int length = UiRules.RevealedLength(text, reveal);
+                int requested = UiRules.RevealedLength(text.Length, reveal);
+                Assert.InRange(length, previous, text.Length);
+                Assert.InRange(length, Math.Max(0, requested - 1), requested);
+                int reference = 0;
+                while (reference < requested)
+                {
+                    int width = char.IsHighSurrogate(text[reference]) ? 2 : 1;
+                    if (reference + width > requested) break;
+                    reference += width;
+                }
+                Assert.Equal(reference, length);
+                for (int i = 0; i < length; i++)
+                {
+                    if (char.IsHighSurrogate(text[i]))
+                    {
+                        Assert.True(i + 1 < length && char.IsLowSurrogate(text[i + 1]));
+                        i++;
+                    }
+                    else
+                        Assert.False(char.IsLowSurrogate(text[i]));
+                }
+                previous = length;
+            }
+            Assert.Equal(text.Length, previous);
+        }
+    }
+
     [Fact]
     public void SelectorsParseIntoStepsThatMatchTypeNameAndClasses()
     {
