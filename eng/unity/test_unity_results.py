@@ -255,7 +255,7 @@ if fault == "error_cs" and report_name == "EditMode":
 if fault == "error_bc" and report_name == "EditMode":
     log_lines.append("error BC1064: unsupported")
 if fault == "own_warning" and report_name == "EditMode":
-    log_lines.append("Packages/com.tl.unity.ui/Runtime/Foo.cs(2,3): warning CS0168: unused")
+    log_lines.append("Packages/com.tl.unity.ui/Tl.Unity.UI/Foo.cs(2,3): warning CS0168: unused")
 if fault == "packs_overflow_log" and report_name == "EditModePacks":
     log_lines.append("Tl: 53 test-only kinds from Foo are left out of the timeline kinds, because with them this project has 66 kinds and Tl allows 64.")
 if fault == "graphics_no_pipeline_log" and report_name == "EditModeGraphics":
