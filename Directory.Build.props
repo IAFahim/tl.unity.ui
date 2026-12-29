@@ -2,7 +2,7 @@
   <PropertyGroup>
     <BaseIntermediateOutputPath>obj~\</BaseIntermediateOutputPath>
     <BaseOutputPath>bin~\</BaseOutputPath>
-    <TlRoot>$(MSBuildThisFileDirectory)..\external\tl-kinds\</TlRoot>
+    <TlRoot>$(MSBuildThisFileDirectory)external/tl-kinds/</TlRoot>
     <DefaultItemExcludes>$(DefaultItemExcludes);bin~/**;obj~/**</DefaultItemExcludes>
   </PropertyGroup>
   <Import Project="$(TlRoot)Directory.Build.props" />

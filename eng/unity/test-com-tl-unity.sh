@@ -36,10 +36,15 @@ import sys
 from pathlib import Path
 
 folder = Path(sys.argv[1])
-for file, expected in (("package.json", "com.iafahim.studio.editor"), ("Editor/Studio.Authoring.Editor.asmdef", "Studio.Authoring.Editor")):
-    path = folder / file
-    if not path.is_file() or json.loads(path.read_text(encoding="utf-8-sig")).get("name") != expected:
-        sys.exit(f"TL_UNITY_STUDIO requires {expected} in {path}")
+manifest = folder / "package.json"
+package_name = "com.iafahim.studio.editor"
+if not manifest.is_file() or json.loads(manifest.read_text(encoding="utf-8-sig")).get("name") != package_name:
+    sys.exit(f"TL_UNITY_STUDIO requires {package_name} in {manifest}")
+assembly_name = "Studio.Authoring.Editor"
+paths = [folder / directory / f"{assembly_name}.asmdef" for directory in (assembly_name, "Editor")]
+definitions = [path for path in paths if path.is_file()]
+if len(definitions) != 1 or json.loads(definitions[0].read_text(encoding="utf-8-sig")).get("name") != assembly_name:
+    sys.exit(f"TL_UNITY_STUDIO requires one {assembly_name} assembly in {paths[0]} or {paths[1]}")
 PYTHON
 fi
 graphics=0
