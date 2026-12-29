@@ -309,7 +309,13 @@ namespace TlUi.Tests
         {
             var screen = Screen("Whole values");
             yield return Ready(screen);
-            var authored = new[] { 16777217, -16777217, 7, -7 };
+            var authored = new[]
+            {
+                int.MinValue, int.MinValue + 1, -16777218, -16777217, -16777216, -16777215, -7, 0, 7,
+                16777215, 16777216, 16777217, 16777218, int.MaxValue - 1, int.MaxValue
+            };
+            for (var id = screen.TargetNames.Count; id < authored.Length; id++)
+                screen.TargetNames.Add("target" + id);
             var fields = new IntegerField[authored.Length];
             timeline = Keep(ScriptableObject.CreateInstance<TimelineAsset>());
             timeline.durationMode = TimelineAsset.DurationMode.FixedLength;
