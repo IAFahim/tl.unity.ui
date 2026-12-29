@@ -434,7 +434,7 @@ namespace TlUiPackage.Tests
         [UnityTest]
         public IEnumerator EveryComponentAuthoredInUxmlAttachesWithItsAttributesAndActs()
         {
-            var screen = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tests/Runtime/AuthoredComponents.uxml");
+            var screen = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tl.Unity.UI.Tests/AuthoredComponents.uxml");
             Assert.IsNotNull(screen, "the test UXML imports");
             yield return BuildScreen(panel =>
             {
@@ -476,7 +476,7 @@ namespace TlUiPackage.Tests
         [UnityTest]
         public IEnumerator AListViewUsesUiToolkitsOwnSelectionSubmitAndDragAndSendsRowsToTheGame()
         {
-            var rowTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tests/Runtime/TestRow.uxml");
+            var rowTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tl.Unity.UI.Tests/TestRow.uxml");
             var rows = ScriptableObject.CreateInstance<TlUiAssetRows>();
             for (var row = 0; row < 4; row++)
                 rows.Items.Add(ScriptableObject.CreateInstance<UiTestSettings>());

@@ -1,6 +1,6 @@
 # Drive a UI Toolkit panel with Tl Director
 
-For ordinary GameObjects install `com.tl.unity` and `com.tl.ui` together. Use a TL revision with the director tick-end API, such as `cac19547`. The `Tl.Ui.Director` assembly lives in `com.tl.ui/Director`. Its Unity files are excluded from the .NET rules project.
+For ordinary GameObjects install `com.tl.unity` and `com.tl.ui` together. Use a TL revision with the director tick-end API, such as `cac19547`. The `Tl.Ui.Director` assembly lives in `com.tl.ui/Tl.Ui.Director`. Its Unity files are excluded from the .NET rules project.
 
 Install the packages from this repository and TL using local paths or Git package paths `/com.tl.ui` and `/unity/com.tl.unity` respectively. In a project with only the two packages, TL discovers the UI tracks through the menu declaration in the UI rules assembly. Wait for Unity to generate the Timeline menu scripts under `Assets/Tl Generated/Editor/TlMenus` and finish the second compilation before opening the Timeline **+** menu.
 
