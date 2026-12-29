@@ -158,6 +158,83 @@ namespace TlUiPackage.Tests
         }
 
         [UnityTest]
+        public IEnumerator AuthoredInlineStylesSurviveResolveUnheldClipsAndPanelDisable()
+        {
+            var styled = new VisualElement { name = "styled" };
+            var display = new StyleEnum<DisplayStyle>(DisplayStyle.None);
+            var visibility = new StyleEnum<Visibility>(Visibility.Visible);
+            var opacity = new StyleFloat(.375f);
+            var translate = new StyleTranslate(new Translate(new Length(17f), new Length(23f)));
+            var scale = new StyleScale(new Scale(new Vector2(1.25f, 1.5f)));
+            var rotate = new StyleRotate(new Rotate(new Angle(17f, AngleUnit.Degree)));
+            var width = new StyleLength(Length.Percent(33f));
+            var height = new StyleLength(new Length(72f));
+            styled.style.display = display;
+            styled.style.visibility = visibility;
+            styled.style.opacity = opacity;
+            styled.style.translate = translate;
+            styled.style.scale = scale;
+            styled.style.rotate = rotate;
+            styled.style.width = width;
+            styled.style.height = height;
+
+            void Authored()
+            {
+                Assert.AreEqual(display, styled.style.display);
+                Assert.AreEqual(visibility, styled.style.visibility);
+                Assert.AreEqual(opacity, styled.style.opacity);
+                Assert.AreEqual(translate, styled.style.translate);
+                Assert.AreEqual(scale, styled.style.scale);
+                Assert.AreEqual(rotate, styled.style.rotate);
+                Assert.AreEqual(width, styled.style.width);
+                Assert.AreEqual(height, styled.style.height);
+            }
+
+            void Animated()
+            {
+                Assert.AreEqual(new StyleEnum<DisplayStyle>(DisplayStyle.Flex), styled.style.display);
+                Assert.AreEqual(new StyleEnum<Visibility>(Visibility.Hidden), styled.style.visibility);
+                Assert.AreEqual(new StyleFloat(.8f), styled.style.opacity);
+                Assert.AreEqual(new StyleTranslate(new Translate(new Length(10f), new Length(20f))), styled.style.translate);
+                Assert.AreEqual(new StyleScale(new Scale(new Vector2(2f, 2f))), styled.style.scale);
+                Assert.AreEqual(new StyleRotate(new Rotate(new Angle(45f, AngleUnit.Degree))), styled.style.rotate);
+                Assert.AreEqual(new StyleLength(Length.Percent(55f)), styled.style.width);
+                Assert.AreEqual(new StyleLength(Length.Percent(66f)), styled.style.height);
+            }
+
+            yield return BuildScreen(panel =>
+            {
+                panel.Targets.Add(new UiTarget { Id = 0, Selector = "#styled" });
+            }, root => root.Add(styled));
+            Authored();
+
+            var target = new UiTargetRef { Id = 0 };
+            var switches = new UiSwitches { Show = target.Bit, Invisible = target.Bit };
+            var channels = default(UiChannels);
+            UiChannelSlots.Write(ref channels, UiChannelKey.Of(target, UiProperty.Opacity), .8f, false);
+            UiChannelSlots.Write(ref channels, UiChannelKey.Of(target, UiProperty.MoveX), 10f, false);
+            UiChannelSlots.Write(ref channels, UiChannelKey.Of(target, UiProperty.MoveY), 20f, false);
+            UiChannelSlots.Write(ref channels, UiChannelKey.Of(target, UiProperty.Scale), 2f, false);
+            UiChannelSlots.Write(ref channels, UiChannelKey.Of(target, UiProperty.Rotate), 45f, false);
+            UiChannelSlots.Write(ref channels, UiChannelKey.Of(target, UiProperty.WidthPercent), 55f, false);
+            UiChannelSlots.Write(ref channels, UiChannelKey.Of(target, UiProperty.HeightPercent), 66f, false);
+            yield return Show(switches, channels);
+            Animated();
+
+            _panel.ResolveTargetsAgain();
+            yield return null;
+            yield return null;
+            Animated();
+            yield return Show(default, default);
+            Authored();
+
+            yield return Show(switches, channels);
+            Animated();
+            _panel.enabled = false;
+            Authored();
+        }
+
+        [UnityTest]
         public IEnumerator AnimateValueMovesWholeNumberControlsAndGivesBackTheirAuthoredValue()
         {
             var level = new SliderInt(0, 10) { name = "level", value = 3 };

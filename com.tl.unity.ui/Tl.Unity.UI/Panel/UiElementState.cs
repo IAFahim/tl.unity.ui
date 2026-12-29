@@ -12,6 +12,7 @@ namespace TlUi
         public UiElementState(VisualElement element)
         {
             Element = element;
+            Inline = element == null ? null : new InlineStyles(element);
         }
 
         public readonly VisualElement Element;
@@ -24,6 +25,7 @@ namespace TlUi
         public byte AuthoredClasses;
         public UiLook ShownLook;
         public UiChannelLook ShownChannels;
+        internal InlineStyles Inline { get; }
 
         VisualElement IUiSurface.Element => Element;
         TemplateContainer[] IUiSurface.Attached => Attached;
@@ -34,6 +36,6 @@ namespace TlUi
         byte IUiSurface.AuthoredClasses { get => AuthoredClasses; set => AuthoredClasses = value; }
         UiLook IUiSurface.ShownLook { get => ShownLook; set => ShownLook = value; }
         UiChannelLook IUiSurface.ShownChannels { get => ShownChannels; set => ShownChannels = value; }
-        InlineStyles IUiSurface.Inline => null;
+        InlineStyles IUiSurface.Inline => Inline;
     }
 }

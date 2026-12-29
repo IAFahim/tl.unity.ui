@@ -1126,7 +1126,7 @@ namespace TlUi
                 var look = UiRules.LookOf(latest, state.Ids);
                 if (_applyEverything || !look.Equals(state.ShownLook))
                 {
-                    writer.ApplyLook(state.Element, state.Attached, state.AuthoredEnabled, state.AuthoredClasses, look);
+                    writer.ApplyLook(state.Element, state.Attached, state.AuthoredEnabled, state.AuthoredClasses, look, state.Inline);
                     state.ShownLook = look;
                 }
             }
@@ -1149,7 +1149,7 @@ namespace TlUi
                 var look = ChannelLookOf(state, latest);
                 if (_applyEverything || !look.Equals(state.ShownChannels))
                 {
-                    writer.ApplyChannelLook(state.Element, state.ShownChannels, look, state.AuthoredText, state.AuthoredValue, state.AuthoredWholeValue);
+                    writer.ApplyChannelLook(state.Element, state.ShownChannels, look, state.AuthoredText, state.AuthoredValue, state.AuthoredWholeValue, state.Inline);
                     state.ShownChannels = look;
                 }
             }
