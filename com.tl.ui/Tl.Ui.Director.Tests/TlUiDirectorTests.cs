@@ -304,6 +304,60 @@ namespace TlUi.Tests
             Assert.IsTrue(fresh == null);
         }
 
+
+        [UnityTest]
+        public IEnumerator AuthoredAndSlotTextRevealWholeSurrogatePairsAndRestoreOnStop()
+        {
+            const string authoredText = "A\U0001F600B";
+            const string slotText = "C\U0001F642D";
+            const string originalSlot = "original slot";
+            var screen = Screen("Unicode reveal");
+            yield return Ready(screen);
+            screen.TextSlots[4] = slotText;
+            var authored = new Label(authoredText) { name = "target0" };
+            var slot = new Label(originalSlot) { name = "target1" };
+            screen.Root.Add(authored);
+            screen.Root.Add(slot);
+            screen.ResolveTargets();
+
+            timeline = Keep(ScriptableObject.CreateInstance<TimelineAsset>());
+            timeline.durationMode = TimelineAsset.DurationMode.FixedLength;
+            timeline.fixedDuration = 2;
+            Track(new Tl_Ui_TextClip_TlData { Target = new UiTargetRef { Id = 1 }, Text = new UiTextRef { Slot = 4 } }, 0, 60);
+            for (byte target = 0; target < 2; target++)
+                Track(new Tl_Ui_AnimateClip_TlData
+                {
+                    Target = new UiTargetRef { Id = target },
+                    Property = UiProperty.Reveal,
+                    From = 0,
+                    To = 1,
+                    Ease = AnimationCurve.Linear(0, 0, 1, 1),
+                    Hold = false
+                }, 0, 60);
+            var root = Keep(new GameObject("Unicode source"));
+            player = root.AddComponent<PlayableDirector>();
+            player.playOnAwake = false;
+            player.timeUpdateMode = DirectorUpdateMode.Manual;
+            player.playableAsset = timeline;
+            director = root.AddComponent<TlDirector>();
+            Install(screen);
+            Bind(screen);
+            director.Play();
+            var ticks = new[] { 15, 30, 45, 59, 30 };
+            var authoredExpected = new[] { "A", "A", "A\U0001F600", authoredText, "A" };
+            var slotExpected = new[] { "C", "C", "C\U0001F642", slotText, "C" };
+            for (var i = 0; i < ticks.Length; i++)
+            {
+                director.Seek(ticks[i] / 60.0);
+                Assert.That(director.BindingError, Is.Null.Or.Empty);
+                Assert.AreEqual(authoredExpected[i], authored.text, "authored tick " + ticks[i]);
+                Assert.AreEqual(slotExpected[i], slot.text, "slot tick " + ticks[i]);
+            }
+            director.Stop();
+            Assert.AreEqual(authoredText, authored.text);
+            Assert.AreEqual(originalSlot, slot.text);
+        }
+
         [UnityTest]
         public IEnumerator WarmTicksThroughTheDirectorAllocateNothing()
         {

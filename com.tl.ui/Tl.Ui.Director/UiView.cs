@@ -60,7 +60,7 @@ namespace TlUi
             var text = look.HasText && slot >= 0 && slot < TextSlots.Count ? TextSlots[slot] : authoredText;
             if (text == null || !look.Has(UiProperty.Reveal))
                 return text;
-            return PrefixOf(text, UiRules.RevealedLength(text.Length, look.Reveal));
+            return PrefixOf(text, UiRules.RevealedLength(text, look.Reveal));
         }
 
         void ShowOrHideAttachedTemplate(VisualElement element, TemplateContainer[] instances, int slot, bool attached)
