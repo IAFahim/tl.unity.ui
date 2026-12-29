@@ -18,8 +18,6 @@ namespace TlUi
         public long CountVersion => Items.Count;
     }
 
-    // Owned by each active panel list, not by the persistent ScriptableObject.
-    // External List<T> mutations have no notification, so compare ordered reference identity.
     internal sealed class AssetRowsObservation<T> where T : class
     {
         readonly List<T> _shownItems = new List<T>();

@@ -579,7 +579,6 @@ namespace TlUiPackage.Tests
                 var version = rows.CountVersion;
                 var originalContainerRows = VisibleRows(container);
 
-                // The game owns the model reordering; no panel re-resolve or manual RefreshItems.
                 rows.Items[0] = assets[2];
                 rows.Items[2] = assets[0];
                 yield return null;
@@ -610,8 +609,6 @@ namespace TlUiPackage.Tests
                 yield return null;
                 Assert.AreEqual(version, rows.CountVersion, "unchanged rows keep a stable version");
 
-                // The runtime ListView raises itemsSourceChanged after assigning and refreshing.
-                // A callback may update the game model again before the next panel update.
                 var callbackRan = false;
                 System.Action sourceChanged = () =>
                 {
