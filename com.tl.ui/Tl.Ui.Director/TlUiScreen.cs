@@ -161,7 +161,7 @@ namespace TlUi
             var values = UiView.ChannelLookOf(state.Ids, channels);
             if (!values.Equals(state.ShownChannels))
             {
-                view.ApplyChannelLook(state.Element, state.ShownChannels, values, state.AuthoredText, state.AuthoredValue, state.Inline);
+                view.ApplyChannelLook(state.Element, state.ShownChannels, values, state.AuthoredText, state.AuthoredValue, state.AuthoredWholeValue, state.Inline);
                 state.ShownChannels = values;
             }
         }

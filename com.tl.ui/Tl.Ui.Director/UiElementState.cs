@@ -25,6 +25,7 @@ namespace TlUi
         bool AuthoredEnabled { get; set; }
         string AuthoredText { get; set; }
         float AuthoredValue { get; set; }
+        int AuthoredWholeValue { get; set; }
         byte AuthoredClasses { get; set; }
         UiLook ShownLook { get; set; }
         UiChannelLook ShownChannels { get; set; }
@@ -39,6 +40,7 @@ namespace TlUi
         public bool AuthoredEnabled { get; set; }
         public string AuthoredText { get; set; }
         public float AuthoredValue { get; set; }
+        public int AuthoredWholeValue { get; set; }
         public byte AuthoredClasses { get; set; }
         public UiLook ShownLook { get; set; }
         public UiChannelLook ShownChannels { get; set; }

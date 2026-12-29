@@ -20,6 +20,7 @@ namespace TlUi
         public bool AuthoredEnabled;
         public string AuthoredText;
         public float AuthoredValue;
+        internal int AuthoredWholeValue;
         public byte AuthoredClasses;
         public UiLook ShownLook;
         public UiChannelLook ShownChannels;
@@ -29,6 +30,7 @@ namespace TlUi
         bool IUiSurface.AuthoredEnabled { get => AuthoredEnabled; set => AuthoredEnabled = value; }
         string IUiSurface.AuthoredText { get => AuthoredText; set => AuthoredText = value; }
         float IUiSurface.AuthoredValue { get => AuthoredValue; set => AuthoredValue = value; }
+        int IUiSurface.AuthoredWholeValue { get => AuthoredWholeValue; set => AuthoredWholeValue = value; }
         byte IUiSurface.AuthoredClasses { get => AuthoredClasses; set => AuthoredClasses = value; }
         UiLook IUiSurface.ShownLook { get => ShownLook; set => ShownLook = value; }
         UiChannelLook IUiSurface.ShownChannels { get => ShownChannels; set => ShownChannels = value; }
