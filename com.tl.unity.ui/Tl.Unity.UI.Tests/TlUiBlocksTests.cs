@@ -223,7 +223,7 @@ namespace TlUiPackage.Tests
         [UnityTest]
         public IEnumerator BindingsAuthoredInUxmlKeepEveryAttribute()
         {
-            var screen = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tests/Runtime/AuthoredBindings.uxml");
+            var screen = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tl.Unity.UI.Tests/AuthoredBindings.uxml");
             Assert.IsNotNull(screen);
             yield return BuildScreen(panel => panel.Panel.visualTreeAsset = screen, root => { });
             var flagged = _panel.Root.Q("flagged");

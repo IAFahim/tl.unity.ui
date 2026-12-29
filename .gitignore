@@ -1,5 +1,6 @@
 obj~/
 bin~/
+/eng/unity/__pycache__/
 .idea/
 .vs/
 .vscode/
