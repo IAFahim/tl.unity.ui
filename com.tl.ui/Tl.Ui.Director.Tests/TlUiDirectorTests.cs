@@ -359,6 +359,64 @@ namespace TlUi.Tests
         }
 
         [UnityTest]
+        public IEnumerator RemovingAnUnrelatedReceiverDoesNotForgetCompletedHeldAnimation()
+        {
+            var first = Screen("First");
+            var second = Screen("Second");
+            yield return Ready(first);
+            yield return Ready(second);
+            var title = new Label("authored title") { name = "target6" };
+            title.style.opacity = 0.375f;
+            first.Root.Add(title);
+            var a = Populate(first);
+            var b = Populate(second);
+            Build(first);
+            Install(second);
+            foreach (var track in tracks)
+                if (track.Template.ClipType == typeof(TextClip))
+                    player.SetGenericBinding(track, second.gameObject);
+
+            director.Play();
+            director.Seek(1.1);
+            director.Pause();
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual(Visibility.Hidden, a[1].style.visibility.value);
+            Assert.AreEqual("caption", b[5].text);
+
+            var hide = first.GetComponent<TlUiHide>();
+            hide.enabled = false;
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual("caption", b[5].text);
+            director.Seek(1.2);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("caption", b[5].text);
+
+            hide.enabled = true;
+            director.Seek(1.3);
+            Assert.AreEqual(Visibility.Hidden, a[1].style.visibility.value);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Object.DestroyImmediate(hide);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual("caption", b[5].text);
+            director.Seek(1.35);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("caption", b[5].text);
+
+            first.GetComponent<TlUiAnimate>().enabled = false;
+            Assert.AreEqual(0.375f, title.style.opacity.value, 0.001f);
+            director.Seek(1.4);
+            Assert.AreEqual(0.375f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("caption", b[5].text);
+            director.Stop();
+            Assert.AreEqual(0.375f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("original", b[5].text);
+        }
+
+        [UnityTest]
         public IEnumerator WarmTicksThroughTheDirectorAllocateNothing()
         {
             var screen = Screen("Measured");
