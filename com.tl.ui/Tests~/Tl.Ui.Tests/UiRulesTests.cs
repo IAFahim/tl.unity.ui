@@ -82,6 +82,42 @@ public sealed class UiRulesTests
         Assert.Equal(90f, total.Values.Get(UiChannelSlots.Find(total.Live, total.Keys, UiChannelKey.Of(new UiTargetRef { Id = 4 }, UiProperty.Rotate))));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void MergingHostsKeepsValueAndHoldOfTheLastWriter(bool earlierHeld, bool laterHeld)
+    {
+        var opacity = UiChannelKey.Of(new UiTargetRef { Id = 3 }, UiProperty.Opacity);
+        var rotation = UiChannelKey.Of(new UiTargetRef { Id = 4 }, UiProperty.Rotate);
+        var scale = UiChannelKey.Of(new UiTargetRef { Id = 5 }, UiProperty.Scale);
+        var earlier = default(UiChannels);
+        Assert.True(UiChannelSlots.Write(ref earlier, opacity, 0.25f, earlierHeld));
+        Assert.True(UiChannelSlots.Write(ref earlier, rotation, 90f, true));
+        var later = default(UiChannels);
+        Assert.True(UiChannelSlots.Write(ref later, scale, 2f, false));
+        Assert.True(UiChannelSlots.Write(ref later, opacity, 0.75f, laterHeld));
+        var total = default(UiChannels);
+        UiRules.MergeChannels(ref total, earlier);
+        UiRules.MergeChannels(ref total, later);
+
+        var opacitySlot = UiChannelSlots.Find(total.Live, total.Keys, opacity);
+        var rotationSlot = UiChannelSlots.Find(total.Live, total.Keys, rotation);
+        var scaleSlot = UiChannelSlots.Find(total.Live, total.Keys, scale);
+        Assert.Equal(0.75f, total.Values.Get(opacitySlot));
+        Assert.Equal(90f, total.Values.Get(rotationSlot));
+        Assert.Equal(2f, total.Values.Get(scaleSlot));
+        Assert.Equal(laterHeld, (total.Held & (1 << opacitySlot)) != 0);
+        Assert.NotEqual(0, total.Held & (1 << rotationSlot));
+        Assert.Equal(0, total.Held & (1 << scaleSlot));
+
+        UiChannelKind.Idle(ref total);
+        Assert.Equal(laterHeld ? opacitySlot : -1, UiChannelSlots.Find(total.Live, total.Keys, opacity));
+        Assert.Equal(rotationSlot, UiChannelSlots.Find(total.Live, total.Keys, rotation));
+        Assert.Equal(-1, UiChannelSlots.Find(total.Live, total.Keys, scale));
+    }
+
     [Fact]
     public void RevealedLengthRoundsAndClamps()
     {
@@ -98,6 +134,91 @@ public sealed class UiRulesTests
         Assert.Equal(0, UiRules.RevealedLength(0, float.NaN));
         Assert.Equal(10, UiRules.RevealedLength(10, float.PositiveInfinity));
         Assert.Equal(0, UiRules.RevealedLength(10, float.NegativeInfinity));
+    }
+
+
+    [Theory]
+    [InlineData(0f, 0)]
+    [InlineData(0.25f, 1)]
+    [InlineData(0.5f, 1)]
+    [InlineData(0.75f, 3)]
+    [InlineData(59f / 60f, 4)]
+    [InlineData(1f, 4)]
+    public void RevealedTextNeverEndsBetweenAValidSurrogatePair(float reveal, int expected)
+    {
+        Assert.Equal(expected, UiRules.RevealedLength("A\U0001F600B", reveal));
+    }
+
+    [Fact]
+    public void TextRevealMatchesNumericLengthsForAsciiAndUnpairedSurrogates()
+    {
+        var texts = new[] { "", "a", new string('x', 47), new string('x', 257),
+            "\uD800X", "X\uDC00", "\uD800\uD800", "\uDC00\uDC00", "A\uD800B\uDC00C", "\uDC00\uD800" };
+        foreach (var text in texts)
+        {
+            for (var step = -1; step <= 257; step++)
+            {
+                var reveal = step / 256f;
+                Assert.Equal(UiRules.RevealedLength(text.Length, reveal), UiRules.RevealedLength(text, reveal));
+            }
+            foreach (var reveal in new[] { float.NaN, float.NegativeInfinity, float.PositiveInfinity })
+                Assert.Equal(UiRules.RevealedLength(text.Length, reveal), UiRules.RevealedLength(text, reveal));
+        }
+
+        const string mixed = "\uDC00A\U0001F600\uD800";
+        Assert.Equal(1, UiRules.RevealedLength(mixed, 0.2f));
+        Assert.Equal(2, UiRules.RevealedLength(mixed, 0.6f));
+        Assert.Equal(4, UiRules.RevealedLength(mixed, 0.8f));
+        Assert.Equal(5, UiRules.RevealedLength(mixed, 1f));
+        Assert.Equal(0, UiRules.RevealedLength("\U00010000", 0.5f));
+        Assert.Equal(0, UiRules.RevealedLength("\U0010FFFF", 0.5f));
+    }
+
+    [Fact]
+    public void EveryRevealOfASeededValidUtf16StringKeepsItsPrefixWellFormed()
+    {
+        var random = new Random(930218);
+        for (var example = 0; example < 128; example++)
+        {
+            var builder = new System.Text.StringBuilder();
+            for (var i = 0; i < 11; i++)
+            {
+                if (random.Next(2) == 0)
+                    builder.Append((char)('a' + random.Next(26)));
+                else
+                    builder.Append(char.ConvertFromUtf32(random.Next(0x10000, 0x110000)));
+            }
+            var text = builder.ToString();
+            int previous = 0;
+            for (int step = 0; step <= 128; step++)
+            {
+                var reveal = step / 128f;
+                int length = UiRules.RevealedLength(text, reveal);
+                int requested = UiRules.RevealedLength(text.Length, reveal);
+                Assert.InRange(length, previous, text.Length);
+                Assert.InRange(length, Math.Max(0, requested - 1), requested);
+                int reference = 0;
+                while (reference < requested)
+                {
+                    int width = char.IsHighSurrogate(text[reference]) ? 2 : 1;
+                    if (reference + width > requested) break;
+                    reference += width;
+                }
+                Assert.Equal(reference, length);
+                for (int i = 0; i < length; i++)
+                {
+                    if (char.IsHighSurrogate(text[i]))
+                    {
+                        Assert.True(i + 1 < length && char.IsLowSurrogate(text[i + 1]));
+                        i++;
+                    }
+                    else
+                        Assert.False(char.IsLowSurrogate(text[i]));
+                }
+                previous = length;
+            }
+            Assert.Equal(text.Length, previous);
+        }
     }
 
     [Fact]

@@ -26,7 +26,7 @@ namespace TlUi
         void OnDisable()
         {
             if (screen != null)
-                screen.ClearScreen();
+                screen.ClearScreen(typeof(T) != typeof(Tl.Ui.AnimateClip));
         }
     }
 }

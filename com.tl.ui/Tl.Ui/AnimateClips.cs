@@ -18,6 +18,8 @@ namespace Tl.Ui
         static float PropertyValueAt(in AnimateClip clip, float progress)
         {
             var eased = clip.Ease.Evaluate(progress);
+            if (eased == 0f) return clip.From;
+            if (eased == 1f) return clip.To;
             return clip.From + (clip.To - clip.From) * eased;
         }
 
