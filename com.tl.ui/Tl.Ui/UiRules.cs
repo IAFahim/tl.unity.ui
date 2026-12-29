@@ -127,8 +127,7 @@ namespace Tl.Ui
                 total.Keys.Set(into, key);
                 total.Values.Set(into, next.Values.Get(slot));
                 total.Live |= intoBit;
-                if ((next.Held & (1 << slot)) != 0)
-                    total.Held |= intoBit;
+                total.Held = (next.Held & (1 << slot)) != 0 ? (ushort)(total.Held | intoBit) : (ushort)(total.Held & ~intoBit);
             }
         }
 
@@ -139,6 +138,14 @@ namespace Tl.Ui
             if (reveal >= 1f)
                 return textLength;
             return (int)(textLength * reveal + 0.5f);
+        }
+
+        public static int RevealedLength(string text, float reveal)
+        {
+            var length = RevealedLength(text.Length, reveal);
+            if (length > 0 && length < text.Length && char.IsHighSurrogate(text[length - 1]) && char.IsLowSurrogate(text[length]))
+                length--;
+            return length;
         }
     }
 }

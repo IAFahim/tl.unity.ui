@@ -304,6 +304,172 @@ namespace TlUi.Tests
             Assert.IsTrue(fresh == null);
         }
 
+
+        [UnityTest]
+        public IEnumerator AuthoredAndSlotTextRevealWholeSurrogatePairsAndRestoreOnStop()
+        {
+            const string authoredText = "A\U0001F600B";
+            const string slotText = "C\U0001F642D";
+            const string originalSlot = "original slot";
+            var screen = Screen("Unicode reveal");
+            yield return Ready(screen);
+            screen.TextSlots[4] = slotText;
+            var authored = new Label(authoredText) { name = "target0" };
+            var slot = new Label(originalSlot) { name = "target1" };
+            screen.Root.Add(authored);
+            screen.Root.Add(slot);
+            screen.ResolveTargets();
+
+            timeline = Keep(ScriptableObject.CreateInstance<TimelineAsset>());
+            timeline.durationMode = TimelineAsset.DurationMode.FixedLength;
+            timeline.fixedDuration = 2;
+            Track(new Tl_Ui_TextClip_TlData { Target = new UiTargetRef { Id = 1 }, Text = new UiTextRef { Slot = 4 } }, 0, 60);
+            for (byte target = 0; target < 2; target++)
+                Track(new Tl_Ui_AnimateClip_TlData
+                {
+                    Target = new UiTargetRef { Id = target },
+                    Property = UiProperty.Reveal,
+                    From = 0,
+                    To = 1,
+                    Ease = AnimationCurve.Linear(0, 0, 1, 1),
+                    Hold = false
+                }, 0, 60);
+            var root = Keep(new GameObject("Unicode source"));
+            player = root.AddComponent<PlayableDirector>();
+            player.playOnAwake = false;
+            player.timeUpdateMode = DirectorUpdateMode.Manual;
+            player.playableAsset = timeline;
+            director = root.AddComponent<TlDirector>();
+            Install(screen);
+            Bind(screen);
+            director.Play();
+            var ticks = new[] { 15, 30, 45, 59, 30 };
+            var authoredExpected = new[] { "A", "A", "A\U0001F600", authoredText, "A" };
+            var slotExpected = new[] { "C", "C", "C\U0001F642", slotText, "C" };
+            for (var i = 0; i < ticks.Length; i++)
+            {
+                director.Seek(ticks[i] / 60.0);
+                Assert.That(director.BindingError, Is.Null.Or.Empty);
+                Assert.AreEqual(authoredExpected[i], authored.text, "authored tick " + ticks[i]);
+                Assert.AreEqual(slotExpected[i], slot.text, "slot tick " + ticks[i]);
+            }
+            director.Stop();
+            Assert.AreEqual(authoredText, authored.text);
+            Assert.AreEqual(originalSlot, slot.text);
+        }
+
+        [UnityTest]
+        public IEnumerator RemovingAnUnrelatedReceiverDoesNotForgetCompletedHeldAnimation()
+        {
+            var first = Screen("First");
+            var second = Screen("Second");
+            yield return Ready(first);
+            yield return Ready(second);
+            var title = new Label("authored title") { name = "target6" };
+            title.style.opacity = 0.375f;
+            first.Root.Add(title);
+            var a = Populate(first);
+            var b = Populate(second);
+            Build(first);
+            Install(second);
+            foreach (var track in tracks)
+                if (track.Template.ClipType == typeof(TextClip))
+                    player.SetGenericBinding(track, second.gameObject);
+
+            director.Play();
+            director.Seek(1.1);
+            director.Pause();
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual(Visibility.Hidden, a[1].style.visibility.value);
+            Assert.AreEqual("caption", b[5].text);
+
+            var hide = first.GetComponent<TlUiHide>();
+            hide.enabled = false;
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual("caption", b[5].text);
+            director.Seek(1.2);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("caption", b[5].text);
+
+            hide.enabled = true;
+            director.Seek(1.3);
+            Assert.AreEqual(Visibility.Hidden, a[1].style.visibility.value);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Object.DestroyImmediate(hide);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual("caption", b[5].text);
+            director.Seek(1.35);
+            Assert.AreEqual(StyleKeyword.Null, a[1].style.visibility.keyword);
+            Assert.AreEqual(1f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("caption", b[5].text);
+
+            first.GetComponent<TlUiAnimate>().enabled = false;
+            Assert.AreEqual(0.375f, title.style.opacity.value, 0.001f);
+            director.Seek(1.4);
+            Assert.AreEqual(0.375f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("caption", b[5].text);
+            director.Stop();
+            Assert.AreEqual(0.375f, title.style.opacity.value, 0.001f);
+            Assert.AreEqual("original", b[5].text);
+        }
+
+        [UnityTest]
+        public IEnumerator AnimateValueRestoresExactIntegerAfterClipAndStop()
+        {
+            var screen = Screen("Whole values");
+            yield return Ready(screen);
+            var authored = new[]
+            {
+                int.MinValue, int.MinValue + 1, -16777218, -16777217, -16777216, -16777215, -7, 0, 7,
+                16777215, 16777216, 16777217, 16777218, int.MaxValue - 1, int.MaxValue
+            };
+            for (var id = screen.TargetNames.Count; id < authored.Length; id++)
+                screen.TargetNames.Add("target" + id);
+            var fields = new IntegerField[authored.Length];
+            timeline = Keep(ScriptableObject.CreateInstance<TimelineAsset>());
+            timeline.durationMode = TimelineAsset.DurationMode.FixedLength;
+            timeline.fixedDuration = 2;
+            for (var id = 0; id < fields.Length; id++)
+            {
+                fields[id] = new IntegerField { name = "target" + id, value = authored[id] };
+                screen.Root.Add(fields[id]);
+                Track(new Tl_Ui_AnimateClip_TlData
+                {
+                    Target = new UiTargetRef { Id = (byte)id },
+                    Property = UiProperty.Value,
+                    From = 41.4f,
+                    To = 41.4f,
+                    Ease = AnimationCurve.Linear(0, 0, 1, 1),
+                    Hold = false
+                }, 0, 60);
+            }
+            screen.ResolveTargets();
+            var source = Keep(new GameObject("Whole value source"));
+            player = source.AddComponent<PlayableDirector>();
+            player.playOnAwake = false;
+            player.timeUpdateMode = DirectorUpdateMode.Manual;
+            player.playableAsset = timeline;
+            director = source.AddComponent<TlDirector>();
+            Install(screen);
+            Bind(screen);
+            director.Play();
+            director.Seek(0.25);
+            foreach (var field in fields)
+                Assert.AreEqual(41, field.value);
+            director.Seek(1.25);
+            for (var id = 0; id < fields.Length; id++)
+                Assert.AreEqual(authored[id], fields[id].value, "ended clip target " + id);
+            director.Seek(0.25);
+            foreach (var field in fields)
+                Assert.AreEqual(41, field.value);
+            director.Stop();
+            for (var id = 0; id < fields.Length; id++)
+                Assert.AreEqual(authored[id], fields[id].value, "stopped clip target " + id);
+        }
+
         [UnityTest]
         public IEnumerator WarmTicksThroughTheDirectorAllocateNothing()
         {

@@ -1149,7 +1149,7 @@ namespace TlUi
                 var look = ChannelLookOf(state, latest);
                 if (_applyEverything || !look.Equals(state.ShownChannels))
                 {
-                    writer.ApplyChannelLook(state.Element, state.ShownChannels, look, state.AuthoredText, state.AuthoredValue, state.Inline);
+                    writer.ApplyChannelLook(state.Element, state.ShownChannels, look, state.AuthoredText, state.AuthoredValue, state.AuthoredWholeValue, state.Inline);
                     state.ShownChannels = look;
                 }
             }

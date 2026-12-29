@@ -29,7 +29,16 @@ namespace TlUi
             var element = state.Element;
             state.AuthoredEnabled = element.enabledSelf;
             state.AuthoredText = element is TextElement text ? text.text : null;
-            state.AuthoredValue = element is INotifyValueChanged<float> valued ? valued.value : element is INotifyValueChanged<int> whole ? whole.value : 0f;
+            if (element is INotifyValueChanged<float> valued)
+            {
+                state.AuthoredValue = valued.value;
+                state.AuthoredWholeValue = 0;
+            }
+            else
+            {
+                state.AuthoredWholeValue = element is INotifyValueChanged<int> whole ? whole.value : 0;
+                state.AuthoredValue = state.AuthoredWholeValue;
+            }
             for (var slot = 0; slot < ClassSlots.Count && slot < UiIds.SlotCount; slot++)
                 if (!string.IsNullOrEmpty(ClassSlots[slot]) && element.ClassListContains(ClassSlots[slot]))
                     state.AuthoredClasses |= (byte)(1 << slot);
@@ -39,7 +48,7 @@ namespace TlUi
         {
             ApplyLook(state.Element, state.Attached, state.AuthoredEnabled, state.AuthoredClasses, default, state.Inline);
             state.ShownLook = default;
-            ApplyChannelLook(state.Element, state.ShownChannels, default, state.AuthoredText, state.AuthoredValue, state.Inline);
+            ApplyChannelLook(state.Element, state.ShownChannels, default, state.AuthoredText, state.AuthoredValue, state.AuthoredWholeValue, state.Inline);
             state.ShownChannels = default;
             foreach (var attached in state.Attached)
                 attached?.RemoveFromHierarchy();
@@ -60,7 +69,7 @@ namespace TlUi
             var text = look.HasText && slot >= 0 && slot < TextSlots.Count ? TextSlots[slot] : authoredText;
             if (text == null || !look.Has(UiProperty.Reveal))
                 return text;
-            return PrefixOf(text, UiRules.RevealedLength(text.Length, look.Reveal));
+            return PrefixOf(text, UiRules.RevealedLength(text, look.Reveal));
         }
 
         void ShowOrHideAttachedTemplate(VisualElement element, TemplateContainer[] instances, int slot, bool attached)
@@ -94,7 +103,7 @@ namespace TlUi
         }
 
         public void ApplyChannelLook(VisualElement element, in UiChannelLook shown, in UiChannelLook look,
-            string authoredText, float authoredValue, InlineStyles inline = null)
+            string authoredText, float authoredValue, int authoredWholeValue, InlineStyles inline = null)
         {
             if (look.Has(UiProperty.Opacity) != shown.Has(UiProperty.Opacity) || look.Opacity != shown.Opacity)
                 element.style.opacity = look.Has(UiProperty.Opacity) ? new StyleFloat(look.Opacity) : inline?.Opacity ?? new StyleFloat(StyleKeyword.Null);
@@ -121,7 +130,9 @@ namespace TlUi
             if (valueChanged && element is INotifyValueChanged<float> valued)
                 valued.SetValueWithoutNotify(shownValue);
             else if (valueChanged && element is INotifyValueChanged<int> wholeValued)
-                wholeValued.SetValueWithoutNotify(Mathf.RoundToInt(shownValue));
+                wholeValued.SetValueWithoutNotify(look.Has(UiProperty.Value)
+                    ? Mathf.RoundToInt(look.Value)
+                    : authoredValue == (float)authoredWholeValue ? authoredWholeValue : Mathf.RoundToInt(authoredValue));
         }
 
         public static UiChannelLook ChannelLookOf(ulong ids, in UiChannels channels)

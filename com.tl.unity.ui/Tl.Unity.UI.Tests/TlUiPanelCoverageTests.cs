@@ -267,6 +267,42 @@ namespace TlUiPackage.Tests
         }
 
         [UnityTest]
+        public IEnumerator AnimateValueRestoresEveryBitOfTheAuthoredInteger()
+        {
+            var authored = new[]
+            {
+                int.MinValue, int.MinValue + 1, -16777218, -16777217, -16777216, -16777215, -7, 0, 7,
+                16777215, 16777216, 16777217, 16777218, int.MaxValue - 1, int.MaxValue
+            };
+            var fields = authored.Select((value, id) => new IntegerField { name = "integer" + id, value = value }).ToArray();
+            yield return BuildScreen(panel =>
+            {
+                for (var id = 0; id < fields.Length; id++)
+                    panel.Targets.Add(new UiTarget { Id = (byte)id, Selector = "#" + fields[id].name });
+            }, root =>
+            {
+                foreach (var field in fields)
+                    root.Add(field);
+            });
+            var valued = default(UiChannels);
+            for (var id = 0; id < fields.Length; id++)
+                UiChannelSlots.Write(ref valued, UiChannelKey.Of(new UiTargetRef { Id = (byte)id }, UiProperty.Value), 41.4f, false);
+            yield return Show(default, valued);
+            foreach (var field in fields)
+                Assert.AreEqual(41, field.value);
+            yield return Show(default, default);
+            for (var id = 0; id < fields.Length; id++)
+                Assert.AreEqual(authored[id], fields[id].value, "authored integer target " + id);
+
+            yield return Show(default, valued);
+            foreach (var field in fields)
+                Assert.AreEqual(41, field.value);
+            _panel.enabled = false;
+            for (var id = 0; id < fields.Length; id++)
+                Assert.AreEqual(authored[id], fields[id].value, "disabled panel authored integer target " + id);
+        }
+
+        [UnityTest]
         public IEnumerator PointerAndValueEventsSendCodesAndClicksSendEveryTimelineVerb()
         {
             var zone = new VisualElement { name = "zone" };
