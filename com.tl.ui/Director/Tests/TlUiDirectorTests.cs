@@ -305,6 +305,54 @@ namespace TlUi.Tests
         }
 
         [UnityTest]
+        public IEnumerator AnimateValueRestoresExactIntegerAfterClipAndStop()
+        {
+            var screen = Screen("Whole values");
+            yield return Ready(screen);
+            var authored = new[] { 16777217, -16777217, 7, -7 };
+            var fields = new IntegerField[authored.Length];
+            timeline = Keep(ScriptableObject.CreateInstance<TimelineAsset>());
+            timeline.durationMode = TimelineAsset.DurationMode.FixedLength;
+            timeline.fixedDuration = 2;
+            for (var id = 0; id < fields.Length; id++)
+            {
+                fields[id] = new IntegerField { name = "target" + id, value = authored[id] };
+                screen.Root.Add(fields[id]);
+                Track(new Tl_Ui_AnimateClip_TlData
+                {
+                    Target = new UiTargetRef { Id = (byte)id },
+                    Property = UiProperty.Value,
+                    From = 41.4f,
+                    To = 41.4f,
+                    Ease = AnimationCurve.Linear(0, 0, 1, 1),
+                    Hold = false
+                }, 0, 60);
+            }
+            screen.ResolveTargets();
+            var source = Keep(new GameObject("Whole value source"));
+            player = source.AddComponent<PlayableDirector>();
+            player.playOnAwake = false;
+            player.timeUpdateMode = DirectorUpdateMode.Manual;
+            player.playableAsset = timeline;
+            director = source.AddComponent<TlDirector>();
+            Install(screen);
+            Bind(screen);
+            director.Play();
+            director.Seek(0.25);
+            foreach (var field in fields)
+                Assert.AreEqual(41, field.value);
+            director.Seek(1.25);
+            for (var id = 0; id < fields.Length; id++)
+                Assert.AreEqual(authored[id], fields[id].value, "ended clip target " + id);
+            director.Seek(0.25);
+            foreach (var field in fields)
+                Assert.AreEqual(41, field.value);
+            director.Stop();
+            for (var id = 0; id < fields.Length; id++)
+                Assert.AreEqual(authored[id], fields[id].value, "stopped clip target " + id);
+        }
+
+        [UnityTest]
         public IEnumerator WarmTicksThroughTheDirectorAllocateNothing()
         {
             var screen = Screen("Measured");
