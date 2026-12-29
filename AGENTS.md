@@ -26,6 +26,7 @@ Use [playback](https://github.com/IAFahim/tl/tree/main/unity/com.tl.unity/) from
 - ECS code is `ISystem`, Burst and unmanaged data only.
 - Designers wire references in the Inspector, never by name or path at runtime.
 - No code comments. Zero compiler warnings from these packages.
+- Keep one flat folder per assembly at each package root (`com.tl.ui/` and `com.tl.unity.ui/`), named identically to its `.asmdef` `"name"`. Keep `.csproj` and `Directory.Build.props` files outside UPM packages (`src/Tl.Ui/Tl.Ui.csproj`, repo-root `Directory.Build.props`), keep `Tests~/` and `Samples~/`, gate optional integrations with `versionDefines`+`defineConstraints`, and keep test assemblies `autoReferenced: false` with `UNITY_INCLUDE_TESTS`.
 - Every documented example is built and run in Unity before it is published.
 
 ## Gates
