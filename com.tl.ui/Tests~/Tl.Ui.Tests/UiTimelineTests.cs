@@ -240,6 +240,52 @@ public sealed class UiTimelineTests
         }
     }
 
+    [Theory]
+    [InlineData(100000000f, 1f)]
+    [InlineData(100000000f, -3f)]
+    [InlineData(-100000000f, 1f)]
+    [InlineData(-100000000f, -3f)]
+    [InlineData(7f, 1f)]
+    [InlineData(-7f, -1f)]
+    public void AnimateValueRetainsTheExactEasedEndpoint(float from, float to)
+    {
+        var clip = new AnimateClip
+        {
+            Target = Target(9), Property = UiProperty.Value,
+            From = from, To = to, Ease = RampFromZeroToOne(), Hold = true
+        };
+        var forward = new TlFrame<AnimateClip>(
+            new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 60, 60, 60, 0, default));
+        var reverse = new TlFrame<AnimateClip>(
+            new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 0, 60, 0, 0, FrameFlags.Reverse));
+        var held = AnimateTrack.HoldTheLastValueWhenTheClipEnds(forward);
+        Assert.Equal((ushort)1, held.Fed);
+        Assert.Equal((ushort)1, held.Holds);
+        Assert.Equal(UiChannelKey.Of(clip.Target, clip.Property), held.Keys.Get(0));
+        Assert.Equal(BitConverter.SingleToInt32Bits(to), BitConverter.SingleToInt32Bits(held.Values.Get(0)));
+        Assert.Equal(BitConverter.SingleToInt32Bits(to), BitConverter.SingleToInt32Bits(AnimateTrack.MoveThePropertyFromFromToTo(forward).Values.Get(0)));
+        Assert.Equal(BitConverter.SingleToInt32Bits(from), BitConverter.SingleToInt32Bits(AnimateTrack.HoldTheLastValueWhenTheClipEnds(reverse).Values.Get(0)));
+        Assert.Equal(BitConverter.SingleToInt32Bits(from), BitConverter.SingleToInt32Bits(AnimateTrack.MoveThePropertyFromFromToTo(reverse).Values.Get(0)));
+    }
+
+    [Fact]
+    public void AnimateEndpointStillUsesTheAuthoredNonNormalizedEase()
+    {
+        var clip = new AnimateClip
+        {
+            Target = Target(9), Property = UiProperty.Value,
+            From = 7f, To = 1f, Ease = TlCurve.Constant(.25f), Hold = true
+        };
+        var forward = new TlFrame<AnimateClip>(
+            new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 60, 60, 60, 0, default));
+        Assert.Equal(5.5f, AnimateTrack.HoldTheLastValueWhenTheClipEnds(forward).Values.Get(0));
+        Assert.Equal(5.5f, AnimateTrack.MoveThePropertyFromFromToTo(forward).Values.Get(0));
+        clip.Hold = false;
+        var unheld = new TlFrame<AnimateClip>(
+            new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 60, 60, 60, 0, default));
+        Assert.Equal((ushort)0, AnimateTrack.HoldTheLastValueWhenTheClipEnds(unheld).Fed);
+    }
+
     [Fact]
     public void ChannelKeysCarryTheTargetAndThePropertySoTwoClipsOnOneTargetDoNotCollide()
     {
