@@ -287,6 +287,87 @@ public sealed class UiTimelineTests
     }
 
     [Fact]
+    public void AnimateValueObeysEndpointsAndKeepsOtherEasingArithmeticAcrossFiniteValues()
+    {
+        var negativeZero = BitConverter.Int32BitsToSingle(int.MinValue);
+        var values = new[]
+        {
+            0f, negativeZero, 1e-6f, -1e-6f, .125f, -.125f, .1f, -.1f,
+            1f, -1f, 7f, -7f, 1000f, -1000f, 16777216f, -16777216f,
+            33554432f, -33554432f, 100000000f, -100000000f
+        };
+        var samples = new[]
+        {
+            0f, negativeZero, 1e-7f, -1e-7f, .125f, .5f, MathF.BitDecrement(1f),
+            1f, MathF.BitIncrement(1f), -.25f, 1.25f, 2f
+        };
+        var curves = new TlCurve[samples.Length + 2];
+        for (var i = 0; i < samples.Length; i++)
+            curves[i] = TlCurve.Constant(samples[i]);
+        curves[samples.Length] = RampFromZeroToOne();
+        var custom = default(TlCurve);
+        var pattern = new[] { -.25f, 0f, .5f, 1f, 1.25f, .375f };
+        for (var i = 0; i < TlCurve.Samples; i++)
+            custom[i] = pattern[i % pattern.Length];
+        custom[TlCurve.Samples - 1] = 1.25f;
+        curves[samples.Length + 1] = custom;
+
+        var ticks = new ushort[] { 0, 1, 17, 30, 59, 60 };
+        var key = UiChannelKey.Of(Target(9), UiProperty.Value);
+        var checkedFeeds = 0;
+        foreach (var from in values)
+        foreach (var to in values)
+        foreach (var ease in curves)
+        {
+            var clip = new AnimateClip
+            {
+                Target = Target(9), Property = UiProperty.Value,
+                From = from, To = to, Ease = ease, Hold = true
+            };
+            for (var i = 0; i < ticks.Length; i++)
+            {
+                var tick = ticks[i];
+                var flags = i % 2 == 0 ? default : FrameFlags.Reverse;
+                var frame = new TlFrame<AnimateClip>(
+                    new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, tick, 60, tick, 0, flags));
+                Check(AnimateTrack.MoveThePropertyFromFromToTo(frame), from, to, ease.Evaluate(tick / 60f), key);
+                checkedFeeds++;
+            }
+            var forward = new TlFrame<AnimateClip>(
+                new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 60, 60, 60, 0, default));
+            var reverse = new TlFrame<AnimateClip>(
+                new Frame<TlNoSettings<AnimateClip>, AnimateClip>(default, clip, 0, 60, 0, 0, FrameFlags.Reverse));
+            Check(AnimateTrack.HoldTheLastValueWhenTheClipEnds(forward), from, to, ease.Evaluate(1f), key);
+            Check(AnimateTrack.HoldTheLastValueWhenTheClipEnds(reverse), from, to, ease.Evaluate(0f), key);
+            checkedFeeds += 2;
+        }
+        Assert.Equal(44800, checkedFeeds);
+
+        static void Check(in UiChannelFeed feed, float from, float to, float eased, ushort key)
+        {
+            Assert.Equal((ushort)1, feed.Fed);
+            Assert.Equal((ushort)1, feed.Holds);
+            Assert.Equal(key, feed.Keys.Get(0));
+            float expected;
+            if (eased == 0f)
+                expected = from;
+            else if (eased == 1f)
+                expected = to;
+            else
+            {
+                var delta = (float)((double)to - from);
+                var offset = (float)((double)delta * eased);
+                expected = (float)((double)from + offset);
+            }
+            var actual = feed.Values.Get(0);
+            var expectedBits = BitConverter.SingleToInt32Bits(expected);
+            var actualBits = BitConverter.SingleToInt32Bits(actual);
+            if (expectedBits != actualBits)
+                Assert.Fail($"From {from:R}, To {to:R}, eased {eased:R}: expected {expectedBits:X8}, actual {actualBits:X8}");
+        }
+    }
+
+    [Fact]
     public void ChannelKeysCarryTheTargetAndThePropertySoTwoClipsOnOneTargetDoNotCollide()
     {
         var opacity = UiChannelKey.Of(Target(9), UiProperty.Opacity);
