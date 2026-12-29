@@ -13,7 +13,7 @@ The clips and their rules are engine-free and live in `com.tl.ui`; this package 
 This package and `com.tl.ui` come from [tl.unity.ui](https://github.com/IAFahim/tl.unity.ui). Playback, `com.tl.unity`, comes from [tl](https://github.com/IAFahim/tl). Add all three to `dependencies` in `Packages/manifest.json`:
 
 ```json
-"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#ff26e6f89f879415d17ca84bdc33b991b2818621",
+"com.tl.unity": "https://github.com/IAFahim/tl.git?path=/unity/com.tl.unity#d38a7bf170469fc9664d1b6f19fac93226e1b02c",
 "com.tl.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.ui#main",
 "com.tl.unity.ui": "https://github.com/IAFahim/tl.unity.ui.git?path=/com.tl.unity.ui#main"
 ```
