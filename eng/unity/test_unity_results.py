@@ -435,24 +435,30 @@ class RunnerScriptTests(unittest.TestCase):
         return result, calls, tmp_path
 
     def test_local_studio_is_validated_and_not_listed_as_a_testable(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            studio = Path(tmp) / "UI export"
-            (studio / "Editor").mkdir(parents=True)
-            manifest = studio / "package.json"
-            assembly = studio / "Editor/Studio.Authoring.Editor.asmdef"
-            manifest.write_text(json.dumps({"name": "com.tl.unrelated"}))
-            config = {"TL_UNITY_STUDIO": str(studio), "TL_UNITY_GRAPHICS": "0"}
-            result, calls, _ = self._run_runner(tmp, config)
-            self.assertNotEqual(0, result.returncode)
-            self.assertIn("com.iafahim.studio.editor", result.stderr)
-            self.assertFalse(calls)
-            manifest.write_text(json.dumps({"name": "com.iafahim.studio.editor"}))
-            assembly.write_text(json.dumps({"name": "Studio.Authoring.Editor"}))
-            result, calls, root = self._run_runner(tmp, config)
-            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            project = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual("file:" + studio.as_posix(), project["dependencies"]["com.iafahim.studio.editor"])
-            self.assertNotIn("com.iafahim.studio.editor", project["testables"])
+        for directory in ("Editor", "Studio.Authoring.Editor"):
+            with self.subTest(directory=directory), tempfile.TemporaryDirectory() as tmp:
+                studio = Path(tmp) / "UI export"
+                (studio / directory).mkdir(parents=True)
+                manifest = studio / "package.json"
+                assembly = studio / directory / "Studio.Authoring.Editor.asmdef"
+                config = {"TL_UNITY_STUDIO": str(studio), "TL_UNITY_GRAPHICS": "0"}
+                manifest.write_text(json.dumps({"name": "com.tl.unrelated"}))
+                result, calls, _ = self._run_runner(tmp, config)
+                self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+                self.assertIn("com.iafahim.studio.editor", result.stderr)
+                self.assertFalse(calls)
+                manifest.write_text(json.dumps({"name": "com.iafahim.studio.editor"}))
+                assembly.write_text(json.dumps({"name": "Studio.Unrelated.Editor"}))
+                result, calls, _ = self._run_runner(tmp, config)
+                self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+                self.assertIn("Studio.Authoring.Editor", result.stderr)
+                self.assertFalse(calls)
+                assembly.write_text(json.dumps({"name": "Studio.Authoring.Editor"}))
+                result, calls, root = self._run_runner(tmp, config)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                project = json.loads((root / "probe/Packages/manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual("file:" + studio.as_posix(), project["dependencies"]["com.iafahim.studio.editor"])
+                self.assertNotIn("com.iafahim.studio.editor", project["testables"])
 
     def test_split_with_display_runs_all_five_phases_zero_skips(self):
         with tempfile.TemporaryDirectory() as tmp:
