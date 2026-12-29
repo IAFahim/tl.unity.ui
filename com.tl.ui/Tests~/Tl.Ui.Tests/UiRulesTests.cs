@@ -82,6 +82,42 @@ public sealed class UiRulesTests
         Assert.Equal(90f, total.Values.Get(UiChannelSlots.Find(total.Live, total.Keys, UiChannelKey.Of(new UiTargetRef { Id = 4 }, UiProperty.Rotate))));
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void MergingHostsKeepsValueAndHoldOfTheLastWriter(bool earlierHeld, bool laterHeld)
+    {
+        var opacity = UiChannelKey.Of(new UiTargetRef { Id = 3 }, UiProperty.Opacity);
+        var rotation = UiChannelKey.Of(new UiTargetRef { Id = 4 }, UiProperty.Rotate);
+        var scale = UiChannelKey.Of(new UiTargetRef { Id = 5 }, UiProperty.Scale);
+        var earlier = default(UiChannels);
+        Assert.True(UiChannelSlots.Write(ref earlier, opacity, 0.25f, earlierHeld));
+        Assert.True(UiChannelSlots.Write(ref earlier, rotation, 90f, true));
+        var later = default(UiChannels);
+        Assert.True(UiChannelSlots.Write(ref later, scale, 2f, false));
+        Assert.True(UiChannelSlots.Write(ref later, opacity, 0.75f, laterHeld));
+        var total = default(UiChannels);
+        UiRules.MergeChannels(ref total, earlier);
+        UiRules.MergeChannels(ref total, later);
+
+        var opacitySlot = UiChannelSlots.Find(total.Live, total.Keys, opacity);
+        var rotationSlot = UiChannelSlots.Find(total.Live, total.Keys, rotation);
+        var scaleSlot = UiChannelSlots.Find(total.Live, total.Keys, scale);
+        Assert.Equal(0.75f, total.Values.Get(opacitySlot));
+        Assert.Equal(90f, total.Values.Get(rotationSlot));
+        Assert.Equal(2f, total.Values.Get(scaleSlot));
+        Assert.Equal(laterHeld, (total.Held & (1 << opacitySlot)) != 0);
+        Assert.NotEqual(0, total.Held & (1 << rotationSlot));
+        Assert.Equal(0, total.Held & (1 << scaleSlot));
+
+        UiChannelKind.Idle(ref total);
+        Assert.Equal(laterHeld ? opacitySlot : -1, UiChannelSlots.Find(total.Live, total.Keys, opacity));
+        Assert.Equal(rotationSlot, UiChannelSlots.Find(total.Live, total.Keys, rotation));
+        Assert.Equal(-1, UiChannelSlots.Find(total.Live, total.Keys, scale));
+    }
+
     [Fact]
     public void RevealedLengthRoundsAndClamps()
     {
