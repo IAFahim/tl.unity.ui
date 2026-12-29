@@ -127,8 +127,7 @@ namespace Tl.Ui
                 total.Keys.Set(into, key);
                 total.Values.Set(into, next.Values.Get(slot));
                 total.Live |= intoBit;
-                if ((next.Held & (1 << slot)) != 0)
-                    total.Held |= intoBit;
+                total.Held = (next.Held & (1 << slot)) != 0 ? (ushort)(total.Held | intoBit) : (ushort)(total.Held & ~intoBit);
             }
         }
 
