@@ -32,7 +32,13 @@ namespace TlUi
                 Rows = rows;
                 Target = target;
                 View = target as ListView;
+                if (rows is TlUiAssetRows)
+                    AssetObservation = new AssetRowsObservation<ScriptableObject>();
             }
+
+            public AssetRowsObservation<ScriptableObject> AssetObservation;
+            public bool AssetRowsChanged() => AssetObservation != null &&
+                AssetObservation.Changed(((TlUiAssetRows)Rows).Items);
 
             public readonly int List;
             public readonly UiListBinding Binding;
@@ -966,6 +972,8 @@ namespace TlUi
         {
             foreach (var list in _lists)
             {
+                list.AssetObservation?.Clear();
+                list.AssetObservation = null;
                 if (list.View != null)
                 {
                     UnhookTheListView(list);
@@ -1003,8 +1011,9 @@ namespace TlUi
                 {
                     list.View.makeItem = () => MakeRow(list);
                     list.View.bindItem = (row, rowIndex) => BindRow(list, row, rowIndex);
-                    list.View.itemsSource = rows.Items;
+                    list.AssetRowsChanged();
                     list.ShownCountVersion = rows.CountVersion;
+                    list.View.itemsSource = rows.Items;
                     HookUpTheListView(list);
                 }
                 else if (binding.DropCode >= 0)
@@ -1020,16 +1029,21 @@ namespace TlUi
                 if (list.Rows == null)
                     continue;
                 var countVersion = list.Rows.CountVersion;
+                var assetRowsChanged = list.AssetRowsChanged();
                 if (list.View != null)
                 {
-                    if (countVersion != list.ShownCountVersion)
+                    if (assetRowsChanged || countVersion != list.ShownCountVersion)
                     {
-                        list.View.RefreshItems();
+                        if (assetRowsChanged && list.Rows is TlUiAssetRows assetRows &&
+                            !ReferenceEquals(list.View.itemsSource, assetRows.Items))
+                            list.View.itemsSource = assetRows.Items;
+                        else
+                            list.View.RefreshItems();
                         list.ShownCountVersion = countVersion;
                     }
                     continue;
                 }
-                if (countVersion == list.ShownCountVersion)
+                if (!assetRowsChanged && countVersion == list.ShownCountVersion)
                     continue;
                 var count = list.Rows.Items.Count;
                 while (list.RowElements.Count < count)

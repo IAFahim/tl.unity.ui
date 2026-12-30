@@ -545,6 +545,140 @@ namespace TlUiPackage.Tests
                 "a click chooses a row; a selection change sends the selected row; Submit chooses the selected row; UI Toolkit's drag of row 0 onto row 2 sends the drag code and leaves the rows as they were");
             Assert.AreSame(rows.Items[0], rowElements[0].dataSource, "the ListView did not reorder the rows itself: the game decides");
         }
+
+        [UnityTest]
+        public IEnumerator AssetRowsTrackSameCountGameReorderAndReplacementInBothLists()
+        {
+            var rowTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tl.Unity.UI.Tests/TestRow.uxml");
+            Assert.IsNotNull(rowTemplate);
+            var rows = ScriptableObject.CreateInstance<TlUiAssetRows>();
+            var assets = new ScriptableObject[4];
+            for (var i = 0; i < assets.Length; i++)
+                assets[i] = ScriptableObject.CreateInstance<UiTestSettings>();
+            rows.Items.AddRange(new[] { assets[0], assets[1], assets[2] });
+            var container = new VisualElement { name = "assetContainer" };
+            var list = new ListView { name = "assetList", fixedItemHeight = 40 };
+            list.style.width = 300;
+            list.style.height = 240;
+
+            try
+            {
+                yield return BuildScreen(panel =>
+                {
+                    panel.Targets.Add(new UiTarget { Id = 0, Selector = "#assetContainer" });
+                    panel.Targets.Add(new UiTarget { Id = 1, Selector = "#assetList" });
+                    panel.Lists.Add(new UiListBinding { TargetId = 0, Rows = rows, RowTemplate = rowTemplate, ClickCode = 30 });
+                    panel.Lists.Add(new UiListBinding { TargetId = 1, Rows = rows, RowTemplate = rowTemplate, ClickCode = 31 });
+                }, root =>
+                {
+                    root.Add(container);
+                    root.Add(list);
+                });
+                yield return null;
+                CheckBindings("initial");
+                var version = rows.CountVersion;
+                var originalContainerRows = VisibleRows(container);
+
+                rows.Items[0] = assets[2];
+                rows.Items[2] = assets[0];
+                yield return null;
+                yield return null;
+                CheckBindings("same-count reorder");
+                Assert.AreEqual(version, rows.CountVersion, "same count deliberately keeps CountVersion unchanged");
+                CollectionAssert.AreEqual(originalContainerRows, VisibleRows(container), "regular rows are reused");
+                Send<ClickEvent>(VisibleRows(container)[0]);
+                Send<ClickEvent>(VirtualRow(0, "reordered click"));
+                yield return null;
+                CollectionAssert.AreEqual(new[] { (30, 0), (31, 0) }, Inbox(), "visible row at index zero sends index zero");
+                version = rows.CountVersion;
+
+                rows.Items[1] = assets[3];
+                yield return null;
+                yield return null;
+                CheckBindings("same-count asset replacement");
+                Assert.AreEqual(version, rows.CountVersion);
+                version = rows.CountVersion;
+
+                rows.Items = new List<ScriptableObject> { assets[0], assets[3], assets[2] };
+                yield return null;
+                yield return null;
+                Assert.AreSame(rows.Items, list.itemsSource, "the ListView must use the current list instance");
+                CheckBindings("same-count list replacement");
+                Assert.AreEqual(version, rows.CountVersion);
+                version = rows.CountVersion;
+                yield return null;
+                Assert.AreEqual(version, rows.CountVersion, "unchanged rows keep a stable version");
+
+                var callbackRan = false;
+                System.Action sourceChanged = () =>
+                {
+                    if (callbackRan || !ReferenceEquals(list.itemsSource, rows.Items))
+                        return;
+                    callbackRan = true;
+                    rows.Items[0] = assets[1];
+                };
+                list.itemsSourceChanged += sourceChanged;
+                try
+                {
+                    _panel.ResolveTargetsAgain();
+                    yield return null;
+                    yield return null;
+                    yield return null;
+                    Assert.IsTrue(callbackRan, "source reassignment actually invoked the callback");
+                    CheckBindings("same-count mutation in source-change callback");
+                }
+                finally { list.itemsSourceChanged -= sourceChanged; }
+
+                rows.Items.Add(assets[1]);
+                yield return null;
+                yield return null;
+                CheckBindings("growth");
+                rows.Items.RemoveAt(3);
+                yield return null;
+                yield return null;
+                CheckBindings("shrink");
+            }
+            finally
+            {
+                if (_screen != null)
+                    _screen.SetActive(false);
+                foreach (var asset in assets)
+                    Object.Destroy(asset);
+                Object.Destroy(rows);
+            }
+
+            List<TemplateContainer> VisibleRows(VisualElement target) => target.Query<TemplateContainer>().ToList()
+                .Where(row => row.HasComponent<TlRow>() && row.resolvedStyle.display != DisplayStyle.None)
+                .OrderBy(row => row.GetComponent<TlRow>().Index).ToList();
+
+            TemplateContainer VirtualRow(int index, string stage)
+            {
+                var root = list.GetRootElementForIndex(index);
+                Assert.IsNotNull(root, stage + ": missing realized ListView index " + index);
+                var row = root as TemplateContainer;
+                if (row == null || !row.HasComponent<TlRow>())
+                    row = root.Query<TemplateContainer>().ToList()
+                        .SingleOrDefault(item => item.HasComponent<TlRow>() && item.GetComponent<TlRow>().Index == index);
+                Assert.IsNotNull(row, stage + ": missing bound row at " + index);
+                for (var element = (VisualElement)row; element != null && element != list; element = element.hierarchy.parent)
+                    Assert.AreNotEqual(DisplayStyle.None, element.resolvedStyle.display, stage + ": recycled wrapper is hidden");
+                Assert.AreEqual(index, row.GetComponent<TlRow>().Index, stage + ": virtual row index");
+                return row;
+            }
+
+            void CheckBindings(string stage)
+            {
+                var visible = VisibleRows(container);
+                Assert.AreEqual(rows.Items.Count, visible.Count, stage + ": regular row count");
+                Assert.AreSame(rows.Items, list.itemsSource, stage + ": current ListView source");
+                for (var index = 0; index < visible.Count; index++)
+                {
+                    Assert.AreEqual(index, visible[index].GetComponent<TlRow>().Index, stage + ": regular row index");
+                    Assert.AreSame(rows.Items[index], visible[index].dataSource, stage + ": container source at " + index);
+                    Assert.AreSame(rows.Items[index], VirtualRow(index, stage).dataSource, stage + ": virtual source at " + index);
+                }
+            }
+        }
 #endif
 
         [UnityTest]
