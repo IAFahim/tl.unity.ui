@@ -63,7 +63,7 @@ namespace Tl.Ui
         public static UiSelectorStep[] Parse(string selector)
         {
             var steps = new List<UiSelectorStep>();
-            foreach (var word in (selector ?? "").Split(new[] { ' ', '\t' }, System.StringSplitOptions.RemoveEmptyEntries))
+            foreach (var word in (selector ?? "").Split(new[] { ' ', '\t', '\n', '\r', '\f' }, System.StringSplitOptions.RemoveEmptyEntries))
                 steps.Add(ParseStep(word));
             return steps.ToArray();
         }

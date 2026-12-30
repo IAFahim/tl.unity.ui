@@ -221,6 +221,43 @@ public sealed class UiRulesTests
         }
     }
 
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("\t")]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    [InlineData("\f")]
+    [InlineData(" \t\r\n\f ")]
+    public void DescendantSelectorsTreatCssWhitespaceAsTheSameSeparator(string separator)
+    {
+        var steps = UiSelector.Parse(separator + ".shop-card" + separator + "VisualElement#actions" + separator + "Button#buy.primary" + separator);
+        Assert.Equal(3, steps.Length);
+        Assert.True(steps[0].Matches("VisualElement", "card7", new ClassNames("shop-card", "large")));
+        Assert.False(steps[0].Matches("VisualElement", "card7", new ClassNames("large")));
+        Assert.True(steps[1].Matches("VisualElement", "actions", new ClassNames()));
+        Assert.False(steps[1].Matches("VisualElement", "other", new ClassNames()));
+        Assert.True(steps[2].Matches("Button", "buy", new ClassNames("primary")));
+        Assert.False(steps[2].Matches("Button", "buy", new ClassNames("secondary")));
+        Assert.False(steps[2].Matches("Label", "buy", new ClassNames("primary")));
+        Assert.False(steps[2].Matches("Button", "Buy", new ClassNames("primary")));
+        Assert.Empty(UiSelector.Parse(separator));
+    }
+
+    [Fact]
+    public void SelectorWordsKeepOtherCharactersLiteralAndCompoundSelectorsUnchanged()
+    {
+        foreach (var literal in new[] { "buy\u00a0now", "buy\vnow", "buy\u2003now" })
+        {
+            var step = Assert.Single(UiSelector.Parse("Button#" + literal + ".primary.large"));
+            Assert.True(step.Matches("Button", literal, new ClassNames("primary", "large")));
+            Assert.False(step.Matches("Button", "buy now", new ClassNames("primary", "large")));
+            Assert.False(step.Matches("Button", literal, new ClassNames("primary")));
+        }
+        Assert.Empty(UiSelector.Parse(""));
+        Assert.Empty(UiSelector.Parse(null!));
+    }
+
     [Fact]
     public void SelectorsParseIntoStepsThatMatchTypeNameAndClasses()
     {
