@@ -1154,7 +1154,10 @@ namespace TlUi
         {
             var touchedIds = _applyEverything ? ulong.MaxValue : UiRules.TouchedTargetsOfChannels(_shownChannels, latest);
             if (touchedIds == 0)
+            {
+                _shownChannels.Held = latest.Held;
                 return;
+            }
             var writer = View;
             foreach (var state in _elements)
             {
