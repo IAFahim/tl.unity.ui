@@ -43,22 +43,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
       - name: Verify reviewed parent, paths and immutable diagnostics
         shell: bash
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]]
-          [[ "$(git show -s --format=%P HEAD)" = fadd3ddae5d764641213fdb9abb0e80f12f99416 ]]
+          [[ "$(git show -s --format=%P HEAD)" = 7d65e9ef614e8358e531723408de55ef1628841c ]]
+          [[ "$(git show -s --format=%P HEAD^)" = fadd3ddae5d764641213fdb9abb0e80f12f99416 ]]
           expected="$(printf '%s\n' .github/workflows/ui-native-validation.yml eng/unity/TlUiHud53Probe.cs eng/unity/TlUiNativeSampleImport.cs eng/unity/ui-native-validation.sh | LC_ALL=C sort)"
-          actual="$(git diff-tree --no-commit-id --name-only -r HEAD | LC_ALL=C sort)"
+          actual="$(git diff --name-only fadd3ddae5d764641213fdb9abb0e80f12f99416 HEAD | LC_ALL=C sort)"
           [[ "$actual" = "$expected" ]]
+          repair_expected="$(printf '%s\n' .github/workflows/ui-native-validation.yml eng/unity/ui-native-validation.sh | LC_ALL=C sort)"
+          repair_actual="$(git diff-tree --no-commit-id --name-only -r HEAD | LC_ALL=C sort)"
+          [[ "$repair_actual" = "$repair_expected" ]]
+          git diff --check fadd3ddae5d764641213fdb9abb0e80f12f99416 HEAD
           git diff --check HEAD^ HEAD
+          [[ "$(git ls-tree HEAD eng/unity/ui-native-validation.sh | cut -d' ' -f1)" = 100755 ]]
+          for path in .github/workflows/ui-native-validation.yml eng/unity/TlUiHud53Probe.cs eng/unity/TlUiNativeSampleImport.cs; do
+            [[ "$(git ls-tree HEAD "$path" | cut -d' ' -f1)" = 100644 ]]
+          done
           printf '%s  %s\n' \
             f75b19ced98ec4a7b1322ccc16969df03cf353de2529d1a8730f6bba940617fb eng/unity/TlUiHud53Probe.cs \
             6ae1cfd17c3790dae49e9eb8b20b8216266d79a396a57bb67cc6f63021d75bce eng/unity/TlUiNativeSampleImport.cs \
-            6421bff628e9e7a087d6441310cb09413fc7fb7d297643ebdba819f9034d8bae eng/unity/ui-native-validation.sh | sha256sum --check --strict
+            16cfbe62631785b5f9b5121a2b5a69b13a97e817dd8ff8426c121d33a2f3ff8a eng/unity/ui-native-validation.sh | sha256sum --check --strict
           bash -n eng/unity/ui-native-validation.sh
 
   windows:
@@ -77,7 +86,6 @@ jobs:
         shell: bash
     env:
       UI_NATIVE_ROOT: ui-native-${{ github.run_id }}-${{ github.run_attempt }}
-      UI_NATIVE_REPORTS: ${{ runner.temp }}/ui-native-${{ github.run_id }}-${{ github.run_attempt }}
       GIT_TERMINAL_PROMPT: '0'
       GIT_CONFIG_COUNT: '1'
       GIT_CONFIG_KEY_0: core.autocrlf
@@ -88,20 +96,20 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RUNNER_OS" = Windows && "$UI_NATIVE_ROOT" =~ ^ui-native-[0-9]+-[0-9]+$ ]]
-          reports="$(cygpath -au "$UI_NATIVE_REPORTS")"
+          reports="$(cygpath -au "$RUNNER_TEMP")/ui-native-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           [[ ! -e "$UI_NATIVE_ROOT" && ! -L "$UI_NATIVE_ROOT" && ! -e "$reports" && ! -L "$reports" ]]
           export UI_NATIVE_WORKSPACE_WIN="$(cygpath -am "$(pwd -P)")"
           export UI_NATIVE_REPORTS_WIN="$(cygpath -am "$reports")"
           powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; foreach ($path in @($env:UI_NATIVE_WORKSPACE_WIN,$env:UI_NATIVE_REPORTS_WIN)) { $p=[IO.Path]::GetFullPath($path); while ($p) { if (Test-Path -LiteralPath $p) { $item=Get-Item -LiteralPath $p -Force; if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ("Refusing reparse point: "+$p) } }; $next=[IO.Path]::GetDirectoryName($p); if ($next -eq $p) {break}; $p=$next } }'
           mkdir -- "$UI_NATIVE_ROOT" "$reports"
-          printf 'UI_NATIVE_REPORTS_POSIX=%s\n' "$reports" >> "$GITHUB_ENV"
+          printf 'UI_NATIVE_REPORTS=%s\nUI_NATIVE_REPORTS_POSIX=%s\n' "$(cygpath -am "$reports")" "$reports" >> "$GITHUB_ENV"
           printf 'Reviewed validation %s\nRunner %s (%s)\n' "$GITHUB_SHA" "$RUNNER_NAME" "$RUNNER_OS" > "$reports/run.txt"
       - name: Check out the reviewed validation commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           path: ${{ env.UI_NATIVE_ROOT }}/validation
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
           clean: false
       - name: Check out exact UI55 candidate and TL dependency
@@ -124,11 +132,18 @@ jobs:
         working-directory: ${{ env.UI_NATIVE_ROOT }}/validation
         run: |
           set -euo pipefail
-          [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" = fadd3ddae5d764641213fdb9abb0e80f12f99416 ]]
+          [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]]
+          [[ "$(git show -s --format=%P HEAD)" = 7d65e9ef614e8358e531723408de55ef1628841c ]]
+          [[ "$(git show -s --format=%P HEAD^)" = fadd3ddae5d764641213fdb9abb0e80f12f99416 ]]
+          tip="$(git ls-remote --heads https://github.com/IAFahim/tl.unity.ui.git "$GITHUB_REF")"
+          [[ "$tip" = "$GITHUB_SHA"$'\t'"$GITHUB_REF" ]]
           [[ -z "$(git status --porcelain)" ]]
           expected="$(printf '%s\n' .github/workflows/ui-native-validation.yml eng/unity/TlUiHud53Probe.cs eng/unity/TlUiNativeSampleImport.cs eng/unity/ui-native-validation.sh | LC_ALL=C sort)"
-          actual="$(git diff-tree --no-commit-id --name-only -r HEAD | LC_ALL=C sort)"
+          actual="$(git diff --name-only fadd3ddae5d764641213fdb9abb0e80f12f99416 HEAD | LC_ALL=C sort)"
           [[ "$actual" = "$expected" ]]
+          repair_expected="$(printf '%s\n' .github/workflows/ui-native-validation.yml eng/unity/ui-native-validation.sh | LC_ALL=C sort)"
+          repair_actual="$(git diff-tree --no-commit-id --name-only -r HEAD | LC_ALL=C sort)"
+          [[ "$repair_actual" = "$repair_expected" ]]
           [[ "$(git ls-tree HEAD eng/unity/ui-native-validation.sh | cut -d' ' -f1)" = 100755 ]]
           for path in .github/workflows/ui-native-validation.yml eng/unity/TlUiHud53Probe.cs eng/unity/TlUiNativeSampleImport.cs; do
             [[ "$(git ls-tree HEAD "$path" | cut -d' ' -f1)" = 100644 ]]
@@ -136,7 +151,7 @@ jobs:
           printf '%s  %s\n' \
             f75b19ced98ec4a7b1322ccc16969df03cf353de2529d1a8730f6bba940617fb eng/unity/TlUiHud53Probe.cs \
             6ae1cfd17c3790dae49e9eb8b20b8216266d79a396a57bb67cc6f63021d75bce eng/unity/TlUiNativeSampleImport.cs \
-            6421bff628e9e7a087d6441310cb09413fc7fb7d297643ebdba819f9034d8bae eng/unity/ui-native-validation.sh | sha256sum --check --strict
+            16cfbe62631785b5f9b5121a2b5a69b13a97e817dd8ff8426c121d33a2f3ff8a eng/unity/ui-native-validation.sh | sha256sum --check --strict
           bash -n eng/unity/ui-native-validation.sh
       - name: Run both actual licensed native lanes under the shared Studio lock
         run: bash "$UI_NATIVE_ROOT/validation/eng/unity/ui-native-validation.sh" "$UI_NATIVE_ROOT" "$UI_NATIVE_REPORTS_POSIX"
@@ -145,7 +160,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ui-native-windows-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.UI_NATIVE_REPORTS }}
+          path: ${{ runner.temp }}/ui-native-${{ github.run_id }}-${{ github.run_attempt }}
           if-no-files-found: error
           retention-days: 7
       - name: Remove only this run's owned scratch after confirmed Editor exit

@@ -28,7 +28,8 @@ verify_checkout() {
 verify_checkout "$candidate" "$candidate_sha" "$candidate_tree"
 verify_checkout "$accepted" "$base_sha" "$base_tree"
 [[ "$(git -C "$validation" rev-parse HEAD)" = "$GITHUB_SHA" ]]
-[[ "$(git -C "$validation" rev-parse 'HEAD^')" = "$base_sha" ]]
+[[ "$(git -C "$validation" show -s --format=%P HEAD)" = 7d65e9ef614e8358e531723408de55ef1628841c ]]
+[[ "$(git -C "$validation" show -s --format=%P HEAD^)" = "$base_sha" ]]
 printf 'Candidate %s / tree %s\nAccepted %s / tree %s\nBoth TL %s\n' "$candidate_sha" "$candidate_tree" "$base_sha" "$base_tree" "$tl_sha" > "$reports/pins.txt"
 
 if command -v python >/dev/null 2>&1; then
