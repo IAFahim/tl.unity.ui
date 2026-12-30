@@ -1,0 +1,178 @@
+name: UI native validation (owner branch only)
+run-name: Reviewed UI53/UI55 Windows native validation
+
+on:
+  push:
+    branches:
+      - ui-native-validation/windows-ui53-ui55
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-native-validation-windows-ui53-ui55
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check owner, exact branch and commit tip
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          AFTER: ${{ github.event.after }}
+          DELETED: ${{ github.event.deleted }}
+          REPOSITORY: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          [[ "$EVENT" = push && "$AFTER" = "$GITHUB_SHA" && "$DELETED" = false &&
+             "$REPOSITORY" = IAFahim/tl.unity.ui && "$OWNER" = IAFahim &&
+             "$ACTOR" = "$OWNER" && "$TRIGGERING_ACTOR" = "$OWNER" &&
+             "$GITHUB_REF" = refs/heads/ui-native-validation/windows-ui53-ui55 &&
+             "$WORKFLOW_REF" = "$REPOSITORY/.github/workflows/ui-native-validation.yml@$GITHUB_REF" &&
+             "$AFTER" =~ ^[0-9a-f]{40}$ ]]
+          tip="$(git ls-remote --heads https://github.com/IAFahim/tl.unity.ui.git "$GITHUB_REF")"
+          [[ "$tip" = "$AFTER"$'\t'"$GITHUB_REF" ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify reviewed parent, paths and immutable diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]]
+          [[ "$(git show -s --format=%P HEAD)" = fadd3ddae5d764641213fdb9abb0e80f12f99416 ]]
+          expected="$(printf '%s\n' .github/workflows/ui-native-validation.yml eng/unity/TlUiHud53Probe.cs eng/unity/TlUiNativeSampleImport.cs eng/unity/ui-native-validation.sh | LC_ALL=C sort)"
+          actual="$(git diff-tree --no-commit-id --name-only -r HEAD | LC_ALL=C sort)"
+          [[ "$actual" = "$expected" ]]
+          git diff --check HEAD^ HEAD
+          printf '%s  %s\n' \
+            f75b19ced98ec4a7b1322ccc16969df03cf353de2529d1a8730f6bba940617fb eng/unity/TlUiHud53Probe.cs \
+            6ae1cfd17c3790dae49e9eb8b20b8216266d79a396a57bb67cc6f63021d75bce eng/unity/TlUiNativeSampleImport.cs \
+            6421bff628e9e7a087d6441310cb09413fc7fb7d297643ebdba819f9034d8bae eng/unity/ui-native-validation.sh | sha256sum --check --strict
+          bash -n eng/unity/ui-native-validation.sh
+
+  windows:
+    needs: validate
+    if: >-
+      github.repository == 'IAFahim/tl.unity.ui' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.event_name == 'push' &&
+      github.event.deleted == false &&
+      github.ref == 'refs/heads/ui-native-validation/windows-ui53-ui55'
+    runs-on: [self-hosted, Windows, X64, unity-win]
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    env:
+      UI_NATIVE_ROOT: ui-native-${{ github.run_id }}-${{ github.run_attempt }}
+      UI_NATIVE_REPORTS: ${{ runner.temp }}/ui-native-${{ github.run_id }}-${{ github.run_attempt }}
+      GIT_TERMINAL_PROMPT: '0'
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'false'
+    steps:
+      - name: Prepare fresh run-owned checkout and receipt paths
+        id: prepare
+        run: |
+          set -euo pipefail
+          [[ "$RUNNER_OS" = Windows && "$UI_NATIVE_ROOT" =~ ^ui-native-[0-9]+-[0-9]+$ ]]
+          reports="$(cygpath -au "$UI_NATIVE_REPORTS")"
+          [[ ! -e "$UI_NATIVE_ROOT" && ! -L "$UI_NATIVE_ROOT" && ! -e "$reports" && ! -L "$reports" ]]
+          export UI_NATIVE_WORKSPACE_WIN="$(cygpath -am "$(pwd -P)")"
+          export UI_NATIVE_REPORTS_WIN="$(cygpath -am "$reports")"
+          powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; foreach ($path in @($env:UI_NATIVE_WORKSPACE_WIN,$env:UI_NATIVE_REPORTS_WIN)) { $p=[IO.Path]::GetFullPath($path); while ($p) { if (Test-Path -LiteralPath $p) { $item=Get-Item -LiteralPath $p -Force; if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw ("Refusing reparse point: "+$p) } }; $next=[IO.Path]::GetDirectoryName($p); if ($next -eq $p) {break}; $p=$next } }'
+          mkdir -- "$UI_NATIVE_ROOT" "$reports"
+          printf 'UI_NATIVE_REPORTS_POSIX=%s\n' "$reports" >> "$GITHUB_ENV"
+          printf 'Reviewed validation %s\nRunner %s (%s)\n' "$GITHUB_SHA" "$RUNNER_NAME" "$RUNNER_OS" > "$reports/run.txt"
+      - name: Check out the reviewed validation commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: ${{ env.UI_NATIVE_ROOT }}/validation
+          fetch-depth: 2
+          persist-credentials: false
+          clean: false
+      - name: Check out exact UI55 candidate and TL dependency
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 2d902c5d3f7a07c7895554b040e392dd326092ce
+          path: ${{ env.UI_NATIVE_ROOT }}/candidate
+          submodules: recursive
+          persist-credentials: false
+          clean: false
+      - name: Check out exact accepted UI53 control and TL dependency
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: fadd3ddae5d764641213fdb9abb0e80f12f99416
+          path: ${{ env.UI_NATIVE_ROOT }}/accepted
+          submodules: recursive
+          persist-credentials: false
+          clean: false
+      - name: Recheck immutable validation files before executing any native script
+        working-directory: ${{ env.UI_NATIVE_ROOT }}/validation
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" = "$GITHUB_SHA" && "$(git show -s --format=%P HEAD)" = fadd3ddae5d764641213fdb9abb0e80f12f99416 ]]
+          [[ -z "$(git status --porcelain)" ]]
+          expected="$(printf '%s\n' .github/workflows/ui-native-validation.yml eng/unity/TlUiHud53Probe.cs eng/unity/TlUiNativeSampleImport.cs eng/unity/ui-native-validation.sh | LC_ALL=C sort)"
+          actual="$(git diff-tree --no-commit-id --name-only -r HEAD | LC_ALL=C sort)"
+          [[ "$actual" = "$expected" ]]
+          [[ "$(git ls-tree HEAD eng/unity/ui-native-validation.sh | cut -d' ' -f1)" = 100755 ]]
+          for path in .github/workflows/ui-native-validation.yml eng/unity/TlUiHud53Probe.cs eng/unity/TlUiNativeSampleImport.cs; do
+            [[ "$(git ls-tree HEAD "$path" | cut -d' ' -f1)" = 100644 ]]
+          done
+          printf '%s  %s\n' \
+            f75b19ced98ec4a7b1322ccc16969df03cf353de2529d1a8730f6bba940617fb eng/unity/TlUiHud53Probe.cs \
+            6ae1cfd17c3790dae49e9eb8b20b8216266d79a396a57bb67cc6f63021d75bce eng/unity/TlUiNativeSampleImport.cs \
+            6421bff628e9e7a087d6441310cb09413fc7fb7d297643ebdba819f9034d8bae eng/unity/ui-native-validation.sh | sha256sum --check --strict
+          bash -n eng/unity/ui-native-validation.sh
+      - name: Run both actual licensed native lanes under the shared Studio lock
+        run: bash "$UI_NATIVE_ROOT/validation/eng/unity/ui-native-validation.sh" "$UI_NATIVE_ROOT" "$UI_NATIVE_REPORTS_POSIX"
+      - name: Upload separately scoped native receipts
+        if: always() && steps.prepare.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ui-native-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.UI_NATIVE_REPORTS }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove only this run's owned scratch after confirmed Editor exit
+        if: always() && steps.prepare.outcome == 'success'
+        run: |
+          set -euo pipefail
+          [[ "$UI_NATIVE_ROOT" =~ ^ui-native-[0-9]+-[0-9]+$ && ! -L "$UI_NATIVE_ROOT" ]]
+          if [[ ! -f "$UI_NATIVE_REPORTS_POSIX/cleanup-safe" ]]; then
+            echo "No confirmed idle-and-released-lock marker; retaining this run's scratch."
+            exit 0
+          fi
+          [[ "$(cat "$UI_NATIVE_REPORTS_POSIX/cleanup-safe")" = "$UI_NATIVE_ROOT" ]]
+          powershell.exe -NoProfile -NonInteractive -Command '$ErrorActionPreference="Stop"; if (@(Get-CimInstance Win32_Process -Filter ("Name="+[char]39+"Unity.exe"+[char]39)).Count -ne 0) {exit 2}' || { echo "Editor status busy or unknown; keeping scratch."; exit 0; }
+          if command -v python >/dev/null 2>&1; then interpreter=(python); elif command -v py >/dev/null 2>&1; then interpreter=(py -3); else exit 1; fi
+          "${interpreter[@]}" - "$(cygpath -am "$UI_NATIVE_ROOT")" "$(cygpath -am "$(pwd -P)")" "$UI_NATIVE_ROOT" <<'PY'
+          import os
+          import pathlib
+          import shutil
+          import stat
+          import sys
+          root = pathlib.Path(sys.argv[1])
+          parent = pathlib.Path(sys.argv[2])
+          if sys.platform != 'win32' or sys.version_info < (3, 8) or root.parent != parent or root.name != sys.argv[3]:
+              raise SystemExit("Refusing cleanup outside the exact run-owned directory.")
+          for p in (root, *root.parents):
+              if os.lstat(p).st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                  raise SystemExit("Refusing reparse point during cleanup: " + str(p))
+          shutil.rmtree(root)
+          print("Removed only the run-owned checkout and scratch projects.")
+          PY
