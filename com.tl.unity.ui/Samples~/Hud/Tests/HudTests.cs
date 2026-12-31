@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
@@ -116,6 +117,21 @@ namespace HudSample.Tests
                 windowEnd.Measuring = false;
                 UiToolkitTickProbe.TickMeasured -= RecordTick;
                 UiToolkitTickProbe.Uninstall();
+            }
+        }
+
+        static IEnumerator FillTheEditorsChangeSets(VisualElement root, List<string> allocatingFrames)
+        {
+            var elements = root.Query<VisualElement>().ToList();
+            for (var frame = 0; frame < 120; frame++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                foreach (var element in elements)
+                    element.EnableInClassList("editor-change-sets", frame % 2 == 0);
+                var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (allocated != 0)
+                    allocatingFrames.Add(frame + ":" + allocated);
+                yield return null;
             }
         }
 
@@ -292,6 +308,9 @@ namespace HudSample.Tests
             var windowEnd = probes.AddComponent<HudAllocationWindowEnd>();
             windowEnd.WindowStart = windowStart;
             LetOldScriptAssembliesUnload();
+            var fillingFrames = new List<string>();
+            yield return FillTheEditorsChangeSets(root, fillingFrames);
+            Debug.Log("Hud: filling the Editor's change sets allocated at frames [" + string.Join(" ", fillingFrames) + "]");
             var steady = entityManager.GetComponentData<HudData>(hud);
             steady.MaxHealth = 900f;
             const int textSteps = 60;
