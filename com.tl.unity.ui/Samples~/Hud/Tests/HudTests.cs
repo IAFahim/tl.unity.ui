@@ -3,6 +3,7 @@ using System;
 using System.Collections;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using HudSample;
 using NUnit.Framework;
@@ -40,10 +41,25 @@ namespace HudSample.Tests
             public int UiToolkitTicks;
             public long UiToolkitLargest;
             public long WholeFrameBytes;
+            public int FullCollections;
+            public bool CastTableReplaced;
             public readonly StringBuilder Report = new StringBuilder();
 
             public override string ToString() => "UI code " + UiCodeBytes + " B over " + UiCodeFrames + " frames; UI Toolkit panel update " + UiToolkitBytes + " B over " + UiToolkitTicks
-                + " ticks (largest " + UiToolkitLargest + " B); whole main-thread frames " + WholeFrameBytes + " B";
+                + " ticks (largest " + UiToolkitLargest + " B); whole main-thread frames " + WholeFrameBytes + " B; full garbage collections " + FullCollections
+                + ", .NET's cast table " + (CastTableReplaced ? "replaced (up to 98,352 B in one block)" : "kept");
+        }
+
+        static object CastTable() => typeof(object).Assembly.GetType("System.Runtime.CompilerServices.CastHelpers")
+            ?.GetField("s_table", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
+
+        static void LetOldScriptAssembliesUnload()
+        {
+            for (var round = 0; round < 4; round++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
         }
 
         static void AppendShownTexts(StringBuilder report, VisualElement root)
@@ -66,6 +82,8 @@ namespace HudSample.Tests
 
             Assert.IsTrue(UiToolkitTickProbe.Install(), "the probe finds UI Toolkit's panel update in the player loop");
             UiToolkitTickProbe.TickMeasured += RecordTick;
+            var castTable = CastTable();
+            var fullCollections = GC.CollectionCount(GC.MaxGeneration);
             try
             {
                 UiToolkitTickProbe.Reset();
@@ -90,6 +108,8 @@ namespace HudSample.Tests
                 window.UiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
                 window.UiToolkitTicks = UiToolkitTickProbe.Ticks;
                 window.UiToolkitLargest = UiToolkitTickProbe.LargestTick;
+                window.FullCollections = GC.CollectionCount(GC.MaxGeneration) - fullCollections;
+                window.CastTableReplaced = !ReferenceEquals(castTable, CastTable());
             }
             finally
             {
@@ -271,8 +291,7 @@ namespace HudSample.Tests
             var windowStart = probes.AddComponent<HudAllocationWindowStart>();
             var windowEnd = probes.AddComponent<HudAllocationWindowEnd>();
             windowEnd.WindowStart = windowStart;
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
+            LetOldScriptAssembliesUnload();
             var steady = entityManager.GetComponentData<HudData>(hud);
             steady.MaxHealth = 900f;
             const int textSteps = 60;
@@ -309,8 +328,8 @@ namespace HudSample.Tests
             Debug.Log("Hud allocation when low health starts again: " + lowHealthEdge + lowHealthEdge.Report);
             Assert.Greater(changes, 200, "the singleton changes almost every frame while unpaused");
             Assert.IsFalse(lowHealthAfter, "health stays high for the whole window, so the banner and its pulse stay out of it");
-            Assert.AreEqual(0L, changing.UiCodeBytes, "Tl UI Data and Tl UI Panel allocate nothing while the singleton changes every frame" + changing.Report);
-            Assert.AreEqual(0L, changing.UiToolkitBytes, "UI Toolkit's panel update, with its bindings, Tl Smooth and Trigger Bindings and the radial fill, allocates nothing either" + changing.Report);
+            Assert.AreEqual(0L, changing.UiCodeBytes, "Tl UI Data and Tl UI Panel allocate nothing while the singleton changes every frame. " + changing + changing.Report);
+            Assert.AreEqual(0L, changing.UiToolkitBytes, "UI Toolkit's panel update, with its bindings, Tl Smooth and Trigger Bindings and the radial fill, allocates nothing either. " + changing + changing.Report);
         }
     }
 }

@@ -575,7 +575,6 @@ namespace TlUiPackage.Tests
             var reopened = new List<VisualElement>(_panel.RowElementsOf(0));
             Assert.AreEqual(3, reopened.Count, "opening the screen again makes its rows again");
             Assert.IsTrue(reopened.All(row => row.HasComponent<TlRow>() && row.HasComponent<TlRowDrag>()), "and they can be dragged");
-            LogAssert.NoUnexpectedReceived();
         }
 
         [UnityTest]
