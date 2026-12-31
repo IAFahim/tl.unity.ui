@@ -547,6 +547,38 @@ namespace TlUiPackage.Tests
         }
 
         [UnityTest]
+        public IEnumerator ClosingAScreenReleasesTheComponentsOfItsRowsAtOnce()
+        {
+            var rowTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tl.Unity.UI.Tests/TestRow.uxml");
+            var rows = ScriptableObject.CreateInstance<TlUiAssetRows>();
+            for (var row = 0; row < 3; row++)
+                rows.Items.Add(ScriptableObject.CreateInstance<UiTestSettings>());
+            yield return BuildScreen(panel =>
+            {
+                panel.Targets.Add(new UiTarget { Id = 0, Selector = "#dragRows" });
+                panel.Lists.Add(new UiListBinding { TargetId = 0, Rows = rows, RowTemplate = rowTemplate, ClickCode = 30, DragCode = 32 });
+            }, root => root.Add(new VisualElement { name = "dragRows" }));
+            yield return null;
+            var shown = new List<VisualElement>(_panel.RowElementsOf(0));
+            Assert.AreEqual(3, shown.Count, "one row per asset");
+            Assert.IsTrue(shown.All(row => row.HasComponent<TlRow>() && row.HasComponent<TlRowDrag>()), "a list with a Drag Code makes rows that can be dragged");
+
+            _panel.enabled = false;
+            Assert.IsTrue(shown.All(row => row.hierarchy.parent == null), "closing the screen takes its rows out of the layout");
+            Assert.IsFalse(shown.Any(row => row.HasComponent<TlRow>() || row.HasComponent<TlRowDrag>()), "and gives their components back then, not when the garbage collector finds the rows during a later screen");
+            yield return null;
+
+            _panel.enabled = true;
+            var reopenDeadline = Time.realtimeSinceStartup + 10f;
+            while ((_panel.RowElementsOf(0) == null || _panel.RowElementsOf(0).Count < 3) && Time.realtimeSinceStartup < reopenDeadline)
+                yield return null;
+            var reopened = new List<VisualElement>(_panel.RowElementsOf(0));
+            Assert.AreEqual(3, reopened.Count, "opening the screen again makes its rows again");
+            Assert.IsTrue(reopened.All(row => row.HasComponent<TlRow>() && row.HasComponent<TlRowDrag>()), "and they can be dragged");
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
         public IEnumerator AssetRowsTrackSameCountGameReorderAndReplacementInBothLists()
         {
             var rowTemplate = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualTreeAsset>("Packages/com.tl.unity.ui/Tl.Unity.UI.Tests/TestRow.uxml");

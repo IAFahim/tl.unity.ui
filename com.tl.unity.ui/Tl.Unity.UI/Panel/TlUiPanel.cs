@@ -968,6 +968,15 @@ namespace TlUi
             view.itemsSource = null;
         }
 
+        static void ReleaseRow(VisualElement row)
+        {
+            row.RemoveFromHierarchy();
+            if (row.resourcesReleased)
+                return;
+            row.TryRemoveComponent<TlRowDrag>();
+            row.TryRemoveComponent<TlRow>();
+        }
+
         void ForgetLists()
         {
             foreach (var list in _lists)
@@ -980,7 +989,7 @@ namespace TlUi
                     continue;
                 }
                 foreach (var row in list.RowElements)
-                    row.RemoveFromHierarchy();
+                    ReleaseRow(row);
                 list.DragGhost?.RemoveFromHierarchy();
             }
             _lists.Clear();
