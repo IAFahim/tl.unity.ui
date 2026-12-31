@@ -3,6 +3,8 @@ using System;
 using System.Collections;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
+using System.Text;
 using HudSample;
 using NUnit.Framework;
 using TlUi;
@@ -29,6 +31,100 @@ namespace HudSample.Tests
         {
             for (var frame = 0; frame < count; frame++)
                 yield return null;
+        }
+
+        sealed class HudWindow
+        {
+            public long UiCodeBytes;
+            public int UiCodeFrames;
+            public long UiToolkitBytes;
+            public int UiToolkitTicks;
+            public long UiToolkitLargest;
+            public long WholeFrameBytes;
+            public int FullCollections;
+            public bool CastTableReplaced;
+            public readonly StringBuilder Report = new StringBuilder();
+
+            public override string ToString() => "UI code " + UiCodeBytes + " B over " + UiCodeFrames + " frames; UI Toolkit panel update " + UiToolkitBytes + " B over " + UiToolkitTicks
+                + " ticks (largest " + UiToolkitLargest + " B); whole main-thread frames " + WholeFrameBytes + " B; full garbage collections " + FullCollections
+                + ", .NET's cast table " + (CastTableReplaced ? "replaced (up to 98,352 B in one block)" : "kept");
+        }
+
+        static object CastTable() => typeof(object).Assembly.GetType("System.Runtime.CompilerServices.CastHelpers")
+            ?.GetField("s_table", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null);
+
+        static void LetOldScriptAssembliesUnload()
+        {
+            for (var round = 0; round < 4; round++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+            }
+        }
+
+        static void AppendShownTexts(StringBuilder report, VisualElement root)
+        {
+            foreach (var name in new[] { "health", "coins", "clock", "handHealth" })
+                report.Append(' ').Append(name).Append(" \"").Append(root.Q<Label>(name).text).Append('"');
+            report.Append(", low-health banner ").Append(root.Q("lowHealthVisibility").resolvedStyle.display)
+                .Append(root.Q("lowHealthVisibility").Q<Label>("lowHealth").ClassListContains("pulse") ? " pulsing" : "");
+        }
+
+        static IEnumerator Measure(int frames, VisualElement root, HudAllocationWindowEnd windowEnd, HudWindow window)
+        {
+            void RecordTick(int tick, long bytes)
+            {
+                if (bytes == 0)
+                    return;
+                window.Report.AppendLine().Append("Panel tick ").Append(tick).Append(" (frame ").Append(Time.frameCount).Append(") allocated ").Append(bytes).Append(" B, showing");
+                AppendShownTexts(window.Report, root);
+            }
+
+            Assert.IsTrue(UiToolkitTickProbe.Install(), "the probe finds UI Toolkit's panel update in the player loop");
+            UiToolkitTickProbe.TickMeasured += RecordTick;
+            var castTable = CastTable();
+            var fullCollections = GC.CollectionCount(GC.MaxGeneration);
+            try
+            {
+                UiToolkitTickProbe.Reset();
+                windowEnd.UiCodeAllocatedBytes = 0;
+                windowEnd.MeasuredFrames = 0;
+                UiToolkitTickProbe.Measuring = true;
+                windowEnd.Measuring = true;
+                for (var frame = 0; frame < frames; frame++)
+                {
+                    var frameStart = GC.GetAllocatedBytesForCurrentThread();
+                    yield return null;
+                    window.WholeFrameBytes += GC.GetAllocatedBytesForCurrentThread() - frameStart;
+                    if (windowEnd.LastFrameBytes == 0)
+                        continue;
+                    window.Report.AppendLine().Append("UI code allocated ").Append(windowEnd.LastFrameBytes).Append(" B in frame ").Append(Time.frameCount).Append(", showing");
+                    AppendShownTexts(window.Report, root);
+                }
+                windowEnd.Measuring = false;
+                UiToolkitTickProbe.Measuring = false;
+                window.UiCodeBytes = windowEnd.UiCodeAllocatedBytes;
+                window.UiCodeFrames = windowEnd.MeasuredFrames;
+                window.UiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
+                window.UiToolkitTicks = UiToolkitTickProbe.Ticks;
+                window.UiToolkitLargest = UiToolkitTickProbe.LargestTick;
+                window.FullCollections = GC.CollectionCount(GC.MaxGeneration) - fullCollections;
+                window.CastTableReplaced = !ReferenceEquals(castTable, CastTable());
+            }
+            finally
+            {
+                windowEnd.Measuring = false;
+                UiToolkitTickProbe.TickMeasured -= RecordTick;
+                UiToolkitTickProbe.Uninstall();
+            }
+        }
+
+        static HudData HudAfter(HudData start, HudRules rules, float seconds)
+        {
+            start.Seconds = seconds;
+            start.Health = start.MaxHealth - rules.DrainPerSecond * seconds;
+            start.Coins = (int)(seconds * rules.CoinsPerSecond);
+            return start;
         }
 
         static void Click(VisualElement button)
@@ -72,6 +168,7 @@ namespace HudSample.Tests
             var rows = uiPanel.RowElementsOf(0);
             Assert.AreEqual(2, backpack.Length);
             Assert.AreEqual(backpack.Length, rows.Count, "one row element per backpack item");
+            Assert.AreEqual(typeof(BackpackRow), rows[0].Q("item").dataSourceType, "the row template names its type too");
             for (var row = 0; row < backpack.Length; row++)
                 Assert.AreEqual(Mathf.RoundToInt(backpack[row].Item.Health).ToString(CultureInfo.InvariantCulture), rows[row].Q<Label>("itemHealth").text, "row " + row + " binds Item.Health");
             var shownRow = backpack[0];
@@ -194,43 +291,45 @@ namespace HudSample.Tests
             var windowStart = probes.AddComponent<HudAllocationWindowStart>();
             var windowEnd = probes.AddComponent<HudAllocationWindowEnd>();
             windowEnd.WindowStart = windowStart;
+            LetOldScriptAssembliesUnload();
+            var steady = entityManager.GetComponentData<HudData>(hud);
+            steady.MaxHealth = 900f;
+            const int textSteps = 60;
+            const float textSeconds = 5f;
+            for (var step = 0; step <= textSteps; step++)
+            {
+                entityManager.SetComponentData(hud, HudAfter(steady, rules, textSeconds * step / textSteps));
+                yield return null;
+            }
+            entityManager.SetComponentData(hud, HudAfter(steady, rules, 0f));
+            yield return Frames(5);
+
             rules.Paused = false;
             entityManager.SetComponentData(hud, rules);
             yield return Frames(60);
             var versionBefore = hudView.Version;
-            Assert.IsTrue(UiToolkitTickProbe.Install(), "the probe finds UI Toolkit's panel update in the player loop");
-            UiToolkitTickProbe.Reset();
-            UiToolkitTickProbe.Measuring = true;
-            windowEnd.Measuring = true;
-            long wholeFramesWhileChanging = 0;
-            for (var frame = 0; frame < 240; frame++)
-            {
-                var frameStart = GC.GetAllocatedBytesForCurrentThread();
-                yield return null;
-                wholeFramesWhileChanging += GC.GetAllocatedBytesForCurrentThread() - frameStart;
-            }
-            windowEnd.Measuring = false;
-            UiToolkitTickProbe.Measuring = false;
-            var uiToolkitBytes = UiToolkitTickProbe.AllocatedBytes;
-            var uiToolkitTicks = UiToolkitTickProbe.Ticks;
-            var uiToolkitLargest = UiToolkitTickProbe.LargestTick;
-            UiToolkitTickProbe.Uninstall();
+            var changing = new HudWindow();
+            yield return Measure(240, root, windowEnd, changing);
             var changes = hudView.Version - versionBefore;
+            var lowHealthAfter = entityManager.GetComponentData<HudData>(hud).LowHealth;
             rules.Paused = true;
             entityManager.SetComponentData(hud, rules);
             yield return Frames(10);
-            long wholeFramesWhilePaused = 0;
-            for (var frame = 0; frame < 240; frame++)
-            {
-                var frameStart = GC.GetAllocatedBytesForCurrentThread();
-                yield return null;
-                wholeFramesWhilePaused += GC.GetAllocatedBytesForCurrentThread() - frameStart;
-            }
-            var uiCodeAllocated = windowEnd.UiCodeAllocatedBytes;
-            Debug.Log("Hud allocation: UI code " + uiCodeAllocated + " B over " + windowEnd.MeasuredFrames + " frames with " + changes + " data changes; UI Toolkit panel update " + uiToolkitBytes + " B over " + uiToolkitTicks + " ticks (largest " + uiToolkitLargest + " B); whole main-thread frames " + wholeFramesWhileChanging + " B while the data changes every frame, " + wholeFramesWhilePaused + " B while paused");
+            var paused = new HudWindow();
+            yield return Measure(240, root, windowEnd, paused);
+
+            shown = entityManager.GetComponentData<HudData>(hud);
+            shown.Health = 10f;
+            entityManager.SetComponentData(hud, shown);
+            var lowHealthEdge = new HudWindow();
+            yield return Measure(60, root, windowEnd, lowHealthEdge);
+            Debug.Log("Hud allocation while the data changes every frame, with " + changes + " data changes: " + changing);
+            Debug.Log("Hud allocation while paused: " + paused);
+            Debug.Log("Hud allocation when low health starts again: " + lowHealthEdge + lowHealthEdge.Report);
             Assert.Greater(changes, 200, "the singleton changes almost every frame while unpaused");
-            Assert.AreEqual(0L, uiCodeAllocated, "Tl UI Data and Tl UI Panel allocate nothing while the singleton changes every frame");
-            Assert.AreEqual(0L, uiToolkitBytes, "UI Toolkit's panel update, with its bindings, Tl Smooth and Trigger Bindings and the radial fill, allocates nothing either");
+            Assert.IsFalse(lowHealthAfter, "health stays high for the whole window, so the banner and its pulse stay out of it");
+            Assert.AreEqual(0L, changing.UiCodeBytes, "Tl UI Data and Tl UI Panel allocate nothing while the singleton changes every frame. " + changing + changing.Report);
+            Assert.AreEqual(0L, changing.UiToolkitBytes, "UI Toolkit's panel update, with its bindings, Tl Smooth and Trigger Bindings and the radial fill, allocates nothing either. " + changing + changing.Report);
         }
     }
 }

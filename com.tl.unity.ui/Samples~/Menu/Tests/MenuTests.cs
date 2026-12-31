@@ -317,6 +317,8 @@ namespace MenuSample.Tests
                 AppendVisibleText(report, root);
             }
 
+            System.GC.Collect();
+            System.GC.WaitForPendingFinalizers();
             Assert.IsTrue(UiToolkitTickProbe.Install(), "the probe finds UI Toolkit's panel update");
             try
             {
