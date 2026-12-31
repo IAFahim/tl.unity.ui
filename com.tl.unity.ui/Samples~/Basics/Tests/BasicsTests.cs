@@ -128,6 +128,21 @@ namespace BasicsSample.Tests
             measurement.Frames = windowEnd.MeasuredFrames;
         }
 
+        static IEnumerator FillTheEditorsChangeSets(VisualElement root, List<string> allocatingFrames)
+        {
+            var elements = root.Query<VisualElement>().ToList();
+            for (var frame = 0; frame < 120; frame++)
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                foreach (var element in elements)
+                    element.EnableInClassList("editor-change-sets", frame % 2 == 0);
+                var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (allocated != 0)
+                    allocatingFrames.Add(frame + ":" + allocated);
+                yield return null;
+            }
+        }
+
         [UnityTest]
         public IEnumerator EveryBlockFollowsItsClipAndTheUiCodeAllocatesNothingOnASecondPlay()
         {
@@ -230,6 +245,9 @@ namespace BasicsSample.Tests
             var windowStart = probes.AddComponent<UiAllocationWindowStart>();
             var windowEnd = probes.AddComponent<UiAllocationWindowEnd>();
             windowEnd.WindowStart = windowStart;
+            var fillingFrames = new List<string>();
+            yield return FillTheEditorsChangeSets(root, fillingFrames);
+            Debug.Log("Basics: filling the Editor's change sets allocated at frames [" + string.Join(" ", fillingFrames) + "]");
             var secondPlay = new PlayMeasurement();
             yield return ReplayAndMeasure(entityManager, host, windowEnd, secondPlay);
             var thirdPlay = new PlayMeasurement();
