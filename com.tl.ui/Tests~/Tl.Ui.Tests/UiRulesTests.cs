@@ -61,6 +61,32 @@ public sealed class UiRulesTests
         Assert.Equal(0UL, UiRules.TouchedTargetsOfChannels(after, quietChange));
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void HoldOnlyChangesDoNotMarkVisualTargetsTouched(bool beforeHeld, bool afterHeld)
+    {
+        var opacity = UiChannelKey.Of(new UiTargetRef { Id = 3 }, UiProperty.Opacity);
+        var scale = UiChannelKey.Of(new UiTargetRef { Id = 4 }, UiProperty.Scale);
+        var before = default(UiChannels);
+        Assert.True(UiChannelSlots.Write(ref before, opacity, 0.5f, beforeHeld));
+        Assert.True(UiChannelSlots.Write(ref before, scale, 2f, true));
+        var after = before;
+        Assert.True(UiChannelSlots.Write(ref after, opacity, 0.5f, afterHeld));
+
+        Assert.Equal(before.Live, after.Live);
+        Assert.NotEqual(before.Held, after.Held);
+        var opacitySlot = UiChannelSlots.Find(after.Live, after.Keys, opacity);
+        var scaleSlot = UiChannelSlots.Find(after.Live, after.Keys, scale);
+        Assert.Equal(afterHeld, (after.Held & (1 << opacitySlot)) != 0);
+        Assert.NotEqual(0, after.Held & (1 << scaleSlot));
+        Assert.Equal(0UL, UiRules.TouchedTargetsOfChannels(before, after));
+
+        var changed = after;
+        Assert.True(UiChannelSlots.Write(ref changed, opacity, 0.75f, afterHeld));
+        Assert.Equal(1UL << 3, UiRules.TouchedTargetsOfChannels(after, changed));
+    }
+
     [Fact]
     public void MergingTwoHostsKeepsOnePropertyPerTargetAndBothHostsValues()
     {

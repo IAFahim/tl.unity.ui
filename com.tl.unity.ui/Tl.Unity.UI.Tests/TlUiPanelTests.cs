@@ -108,6 +108,49 @@ namespace TlUiPackage.Tests
             Debug.Log("Tl UI panel test dump:\n" + _panel.Dump());
         }
 
+        void AssertOpacitySnapshot(UiChannels expected, ushort key)
+        {
+            var actual = _panel.ShownChannels;
+            Assert.AreEqual(expected.Live, actual.Live);
+            Assert.AreEqual(expected.Held, actual.Held);
+            var slot = UiChannelSlots.Find(actual.Live, actual.Keys, key);
+            Assert.GreaterOrEqual(slot, 0);
+            Assert.AreEqual(0.5f, actual.Values.Get(slot));
+            Assert.AreEqual(0.5f, _box.resolvedStyle.opacity, 0.001f);
+            var header = _panel.Dump().Split('\n')[0];
+            StringAssert.Contains("Opacity=", header);
+            Assert.AreEqual((expected.Held & (1 << slot)) != 0, header.Contains(" (held)"));
+        }
+
+        [UnityTest]
+        public IEnumerator HoldOnlyOpacityChangesKeepTheSnapshotAndDumpCurrent()
+        {
+            yield return BuildScreenBoundToATestWorld();
+            var key = UiChannelKey.Of(new UiTargetRef { Id = 0 }, UiProperty.Opacity);
+            var channels = default(UiChannels);
+            Assert.IsTrue(UiChannelSlots.Write(ref channels, key, 0.5f, false));
+            yield return Show(default, channels);
+            AssertOpacitySnapshot(channels, key);
+
+            var previous = channels;
+            Assert.IsTrue(UiChannelSlots.Write(ref channels, key, 0.5f, true));
+            Assert.AreEqual(0UL, UiRules.TouchedTargetsOfChannels(previous, channels));
+            yield return Show(default, channels);
+            AssertOpacitySnapshot(channels, key);
+
+            previous = channels;
+            Assert.IsTrue(UiChannelSlots.Write(ref channels, key, 0.5f, false));
+            Assert.AreEqual(0UL, UiRules.TouchedTargetsOfChannels(previous, channels));
+            yield return Show(default, channels);
+            AssertOpacitySnapshot(channels, key);
+
+            yield return Show(default, default);
+            Assert.AreEqual(0, _panel.ShownChannels.Live);
+            Assert.AreEqual(0, _panel.ShownChannels.Held);
+            Assert.AreEqual(1f, _box.resolvedStyle.opacity, 0.001f);
+            StringAssert.DoesNotContain(" (held)", _panel.Dump().Split('\n')[0]);
+        }
+
         [UnityTest]
         public IEnumerator ThePanelAllocatesNothingPerFrameOnceEveryPathRanWhileStateChangesAndWhileIdle()
         {
