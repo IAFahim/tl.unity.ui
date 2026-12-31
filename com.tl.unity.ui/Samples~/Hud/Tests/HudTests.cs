@@ -148,6 +148,7 @@ namespace HudSample.Tests
             var rows = uiPanel.RowElementsOf(0);
             Assert.AreEqual(2, backpack.Length);
             Assert.AreEqual(backpack.Length, rows.Count, "one row element per backpack item");
+            Assert.AreEqual(typeof(BackpackRow), rows[0].Q("item").dataSourceType, "the row template names its type too");
             for (var row = 0; row < backpack.Length; row++)
                 Assert.AreEqual(Mathf.RoundToInt(backpack[row].Item.Health).ToString(CultureInfo.InvariantCulture), rows[row].Q<Label>("itemHealth").text, "row " + row + " binds Item.Health");
             var shownRow = backpack[0];

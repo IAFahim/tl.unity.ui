@@ -167,6 +167,23 @@ public static class HudBuilder
         EditorBuildSettings.scenes = scenes.ToArray();
     }
 
+    static bool KeepsTheType(string path, string element, Type type)
+    {
+        var asset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(path);
+        return asset != null && asset.Instantiate().Q(element)?.dataSourceType == type;
+    }
+
+    static bool UxmlKeepsItsTypes(string folder) =>
+        KeepsTheType(folder + "/" + ScreenFile, "hand", typeof(ItemHud)) && KeepsTheType(folder + "/" + BackpackRowFile, "item", typeof(BackpackRow));
+
+    static void ImportAgainIfItsTypesWereNotCompiledYet(string folder)
+    {
+        if (UxmlKeepsItsTypes(folder))
+            return;
+        AssetDatabase.ImportAsset(folder + "/" + ScreenFile, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+        AssetDatabase.ImportAsset(folder + "/" + BackpackRowFile, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+    }
+
     static bool UxmlAuthorsTheButtons(VisualTreeAsset screen)
     {
         var clone = screen.Instantiate();
@@ -184,6 +201,7 @@ public static class HudBuilder
             : uiPanel.Panel == null || uiPanel.Panel.panelSettings == null || uiPanel.Panel.visualTreeAsset == null ? "the Panel Renderer is not wired"
             : !(uiPanel.DataSource is HudView) ? "the Tl UI Panel's data source is not the Hud View"
             : !UxmlAuthorsTheButtons(uiPanel.Panel.visualTreeAsset) ? "Hud.uxml does not author Send on Heal and Play on Flash"
+            : !UxmlKeepsItsTypes(Path.GetDirectoryName(scenePath).Replace(Path.DirectorySeparatorChar, '/')) ? "the hand or the backpack row lost the type UI Builder lists fields from"
             : uiPanel.Lists.Count != 1 || !(uiPanel.Lists[0].Rows is BackpackRows) || uiPanel.Lists[0].RowTemplate == null ? "the backpack list is not wired to Backpack Rows and its row template"
             : UnityEngine.Object.FindAnyObjectByType<HudFocus>() is not HudFocus focus || focus.Hand == null || focus.Backpack == null || focus.Hand.Panel != uiPanel ? "the Hud Focus does not reach the hand view and the backpack rows"
             : subScene == null || subScene.SceneAsset == null ? "the SubScene has no scene"
@@ -195,6 +213,7 @@ public static class HudBuilder
     public static string Build()
     {
         var folder = SampleFolder();
+        ImportAgainIfItsTypesWereNotCompiledYet(folder);
         LoadOrCreateShowTimeline(folder + "/" + IntroTimelineFile, 1.5, 0);
         LoadOrCreateShowTimeline(folder + "/" + FlashTimelineFile, 0.5, 1);
         LoadOrCreatePulseTimeline(folder + "/" + PulseTimelineFile, 2);
